@@ -1,25 +1,14 @@
 <div align="center">
 
+<img src="docs/media/riko-logo.png" alt="Riko AI Pixel Logo" width="112" />
+
 # ✦ Riko AI ✦
 
-### *Hey — feeling a little lonely?*
-**Meet Riko: a tiny, open-source, local AI companion living in his own cozy pixel-art room.**
-
-**[Download Riko for Windows x64](https://github.com/RaffayCantCode/Riko-AI/releases/latest/download/Riko-AI-v1.2.0-win64.zip)**
-
-**Windows first start**
-
-1. Download **Riko-AI-v1.2.0-win64.zip** (99.5 MB). Right-click it and choose **Extract All**.
-2. Double-click **Riko.exe** in the extracted folder. Keep the `ollama` folder beside it.
-3. Leave the window open for the one-time **808 MB** model download from GitHub. Riko shows progress in the chat bar. If the connection drops, click **Retry**. Then type a message and press **Enter**.
-
-No separate model selection, Ollama installation, Python or account needed. The initial transfer totals about **907 MB**. Future launches reuse the model and chat works offline. For everyday use, download just the Windows ZIP. GitHub's GGUF file is fetched automatically.
-
-**Built with Llama** · Llama 3.2 1B Instruct · 4-bit · CPU inference
+**Built with Llama** · Llama 3.2 1B Instruct · 4-bit · Local CPU/GPU inference
 
 <p>
   <a href="https://github.com/RaffayCantCode/Riko-AI/releases/latest">
-    <img src="https://img.shields.io/badge/Download-v1.2.0%20Windows-d97354?style=for-the-badge&logo=windows&logoColor=white" alt="Download v1.2.0" />
+    <img src="https://img.shields.io/badge/Download-v1.0.0%20Windows-d97354?style=for-the-badge&logo=windows&logoColor=white" alt="Download v1.0.0" />
   </a>
   <img src="https://img.shields.io/badge/Godot-4.8-478cbf?style=for-the-badge&logo=godotengine&logoColor=white" alt="Godot 4.8" />
   <img src="https://img.shields.io/badge/Local%20AI-Ollama-2b1e1c?style=for-the-badge" alt="Local Ollama" />
@@ -28,6 +17,19 @@ No separate model selection, Ollama installation, Python or account needed. The 
     <img src="https://img.shields.io/badge/License-MIT-e3ad4b?style=for-the-badge" alt="MIT License" />
   </a>
 </p>
+
+### *Hey — feeling a little lonely?*
+**Meet Riko: a tiny, open-source, local AI companion living in his own cozy pixel-art room.**
+
+**[Download Riko for Windows x64](https://github.com/RaffayCantCode/Riko-AI/releases/latest/download/Riko-AI-v1.0.0-win64.zip)**
+
+**Windows first start**
+
+1. Download **Riko-AI-v1.0.0-win64.zip**. Right-click it and choose **Extract All**.
+2. Double-click **Riko.exe** in the extracted folder. Keep the `ollama` folder beside it.
+3. Leave the window open for the one-time **808 MB** model download from GitHub. Riko shows progress in the chat bar. If the connection drops, click **Retry**. Then type a message and press **Enter**.
+
+No separate model selection, Ollama installation, Python or account needed. The initial transfer totals about **907 MB**. Future launches reuse the model and chat works offline. For everyday use, download just the Windows ZIP. GitHub's GGUF file is fetched automatically.
 
 <br />
 

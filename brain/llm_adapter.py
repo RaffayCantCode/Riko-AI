@@ -41,10 +41,11 @@ class OllamaAdapter(LLMAdapter):
     async def chat(self, messages: List[Dict[str, str]], options: Optional[Dict[str, Any]] = None) -> str:
         active_model = await self.resolve_model()
         default_opts: Dict[str, Any] = {
-            "temperature": 0.64,
-            "top_p": 0.92,
-            "repeat_penalty": 1.06,
-            "num_predict": 320,
+            "temperature": 0.68,
+            "top_p": 0.90,
+            "repeat_penalty": 1.12,
+            "num_predict": 115,
+            "stop": ["\n\n"],
             "num_ctx": 2048 if active_model == BUNDLED_MODEL else 4096,
             "num_batch": 64,
             "num_gpu": 0,

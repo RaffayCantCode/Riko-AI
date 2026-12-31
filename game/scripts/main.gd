@@ -303,9 +303,18 @@ func _process(delta: float) -> void:
 	elif _post_chat_timer > 0.0 and not brain.is_busy and not _bubble_in_flight:
 		_post_chat_timer -= delta
 		if _post_chat_timer <= 0.0:
-			speech_bubble.hide_bubble()
-			riko.finish_conversation()
-			autonomy.resume_from_chat()
+			if speech_bubble.has_more_pages():
+				var next_page := speech_bubble.advance_page()
+				if next_page != "":
+					_full_reply = next_page
+					_shown_chars = 0
+					_char_timer = 0.0
+					_is_typing_reply = true
+					chirp.play_notice_chirp()
+			else:
+				speech_bubble.hide_bubble()
+				riko.finish_conversation()
+				autonomy.resume_from_chat()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -350,6 +359,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			speech_bubble.set_revealed_chars(-1)
 			_is_typing_reply = false
 			_post_chat_timer = maxf(5.5, _full_reply.length() / 15.0)
+		elif speech_bubble.visible and speech_bubble.has_more_pages():
+			var next_page := speech_bubble.advance_page()
+			if next_page != "":
+				_full_reply = next_page
+				_shown_chars = 0
+				_char_timer = 0.0
+				_is_typing_reply = true
+				_post_chat_timer = 0.0
+				chirp.play_notice_chirp()
 		elif chat_input.has_focus():
 			chat_input.release_focus()
 		else:
@@ -409,7 +427,8 @@ func _on_message_bubble_arrived() -> void:
 
 func _begin_typing_reply(reply: String, emotion: String) -> void:
 	_active_emotion = emotion
-	_full_reply = reply
+	var first_page := speech_bubble.prepare_pages(reply)
+	_full_reply = first_page
 	_shown_chars = 0
 	_char_timer = 0.0
 	match emotion:
@@ -418,7 +437,7 @@ func _begin_typing_reply(reply: String, emotion: String) -> void:
 		"think": _char_interval = 0.020
 		_: _char_interval = 0.016
 
-	speech_bubble.begin_reply(reply)
+	speech_bubble.begin_reply(first_page)
 	speech_bubble.update_anchor(_get_riko_head_screen_pos(), get_viewport_rect().size, 0.016)
 	_is_typing_reply = true
 	riko.set_conversation_mood(emotion if emotion != "talk" else "talk")

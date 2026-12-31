@@ -79,15 +79,28 @@ class UpdateApplyRequest(BaseModel):
 
 
 async def _extract_memory_bg(user_text: str, reply: str, visibility: str) -> None:
-    """Runs quietly after a reply so Riko naturally remembers meaningful things long-term."""
+    """Runs quietly after a reply so Riko learns about his friend and grows from what they teach him."""
     try:
         raw = await llm.chat(
             build_memory_extraction_prompt(user_text, reply),
-            options={"temperature": 0.2, "num_predict": 48},
+            options={"temperature": 0.2, "num_predict": 56, "stop": ["\n"]},
         )
         cleaned = raw.strip().strip('"').strip("'")
-        if cleaned and cleaned.upper() != "NONE" and not cleaned.upper().startswith("NONE"):
-            store.add_memory(content=cleaned, category="conversation", importance=3, visibility=visibility)
+        upper = cleaned.upper()
+        if not cleaned or upper == "NONE" or upper.startswith("NONE"):
+            return
+        category = "friend"
+        importance = 3
+        if upper.startswith("LEARNED:"):
+            category = "learned"
+            importance = 4
+            cleaned = cleaned[len("LEARNED:"):].strip()
+        elif upper.startswith("FRIEND:"):
+            category = "friend"
+            importance = 4
+            cleaned = cleaned[len("FRIEND:"):].strip()
+        if cleaned and len(cleaned) >= 6:
+            store.add_memory(content=cleaned, category=category, importance=importance, visibility=visibility)
     except Exception:
         pass
 
