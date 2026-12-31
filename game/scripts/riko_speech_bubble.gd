@@ -99,7 +99,8 @@ func _lock_box_for_text(sample_text: String) -> void:
 	var font := text_label.get_theme_font("font")
 	var fsize := text_label.get_theme_font_size("font_size")
 	var single_w := font.get_string_size(sample_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x
-	var target_text_w := clampf(ceilf(single_w) + 8.0, 68.0, 315.0)
+	var max_width := 315.0 if sample_text.length() < 280 else 540.0
+	var target_text_w := clampf(ceilf(single_w) + 8.0, 68.0, max_width)
 
 	# Measure exact wrapped height directly with Font API (accurate on the exact same frame!)
 	var wrapped_sz := font.get_multiline_string_size(sample_text, HORIZONTAL_ALIGNMENT_LEFT, target_text_w, fsize)

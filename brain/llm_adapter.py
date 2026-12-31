@@ -3,6 +3,7 @@
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Optional, Tuple
 import httpx
+from brain.version import BUNDLED_MODEL
 
 
 class LLMAdapter(ABC):
@@ -11,23 +12,6 @@ class LLMAdapter(ABC):
         """Returns (is_connected, available_model_names)."""
 
     @abstractmethod
-    async def warmup(self) -> None:
-        """Pre-loads the active model into GPU VRAM quietly on server start."""
-        try:
-            active_model = await self.resolve_model()
-            await self._client.post(
-                f"{self.base_url}/api/chat",
-                json={
-                    "model": active_model,
-                    "messages": [],
-                    "keep_alive": "30m",
-                    "options": {"num_ctx": 2048},
-                },
-                timeout=60.0,
-            )
-        except Exception:
-            pass
-
     async def chat(self, messages: List[Dict[str, str]], options: Optional[Dict[str, Any]] = None) -> str:
         """Generates a freeform reply from chat messages."""
 
@@ -51,44 +35,19 @@ class OllamaAdapter(LLMAdapter):
             return False, []
 
     async def resolve_model(self) -> str:
-        """Uses configured model if installed, otherwise falls back to first available local model."""
-        ok, models = await self.check_health()
-        if not ok or not models:
-            return self.model_name
-        if self.model_name in models:
-            return self.model_name
-        base = self.model_name.split(":")[0]
-        for m in models:
-            if m.startswith(base):
-                return m
-        return models[0]
-
-    async def warmup(self) -> None:
-        """Pre-loads the active model into GPU VRAM quietly on server start."""
-        try:
-            active_model = await self.resolve_model()
-            await self._client.post(
-                f"{self.base_url}/api/chat",
-                json={
-                    "model": active_model,
-                    "messages": [],
-                    "keep_alive": "30m",
-                    "options": {"num_ctx": 2048},
-                },
-                timeout=60.0,
-            )
-        except Exception:
-            pass
+        """Let Ollama resolve exact tags and implicit :latest without picking unrelated weights."""
+        return self.model_name
 
     async def chat(self, messages: List[Dict[str, str]], options: Optional[Dict[str, Any]] = None) -> str:
         active_model = await self.resolve_model()
         default_opts: Dict[str, Any] = {
-            "temperature": 0.92,
+            "temperature": 0.64,
             "top_p": 0.92,
-            "repeat_penalty": 1.15,
-            "num_predict": 90,
-            "num_ctx": 2048,
-            "stop": ["\n\n"],
+            "repeat_penalty": 1.06,
+            "num_predict": 320,
+            "num_ctx": 2048 if active_model == BUNDLED_MODEL else 4096,
+            "num_batch": 64,
+            "num_gpu": 0,
         }
         if options:
             default_opts.update(options)
@@ -97,9 +56,11 @@ class OllamaAdapter(LLMAdapter):
             "model": active_model,
             "messages": messages,
             "stream": False,
-            "keep_alive": "30m",
+            "keep_alive": "30s",
             "options": default_opts,
         }
+        if active_model.startswith("qwen3:"):
+            payload["think"] = False
         resp = await self._client.post(f"{self.base_url}/api/chat", json=payload)
         resp.raise_for_status()
         data = resp.json()

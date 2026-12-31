@@ -108,6 +108,16 @@ func _try_spawn_brain_silently() -> void:
 	if FileAccess.file_exists(bundled_ollama):
 		if DirAccess.dir_exists_absolute(bundled_models):
 			OS.set_environment("OLLAMA_MODELS", bundled_models)
+			OS.set_environment("OLLAMA_HOST", "127.0.0.1:11439")
+			OS.set_environment("OLLAMA_NO_CLOUD", "1")
+			OS.set_environment("OLLAMA_VULKAN", "0")
+			OS.set_environment("CUDA_VISIBLE_DEVICES", "-1")
+			OS.set_environment("OLLAMA_NUM_PARALLEL", "1")
+			OS.set_environment("OLLAMA_MAX_LOADED_MODELS", "1")
+			# Store attention history in 8-bit form while keeping the same weights and context length.
+			OS.set_environment("OLLAMA_FLASH_ATTENTION", "1")
+			OS.set_environment("OLLAMA_KV_CACHE_TYPE", "q8_0")
+			OS.set_environment("RIKO_BUNDLED", "1")
 		_managed_ollama_pid = OS.create_process(bundled_ollama, PackedStringArray(["serve"]), false)
 	else:
 		var local_app := OS.get_environment("LOCALAPPDATA")

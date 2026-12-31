@@ -37,7 +37,6 @@ async def _delayed_update_check() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    asyncio.create_task(llm.warmup())
     asyncio.create_task(_delayed_update_check())
     yield
 
@@ -92,7 +91,7 @@ async def _extract_memory_bg(user_text: str, reply: str, visibility: str) -> Non
 @app.get("/health")
 async def health() -> Dict[str, object]:
     connected, models = await llm.check_health()
-    active_model = await llm.resolve_model() if connected else config.model_name
+    active_model = config.model_name
     return {
         "status": "ok",
         "version": APP_VERSION,
@@ -194,11 +193,13 @@ async def chat(req: ChatRequest) -> ChatResponse:
 
     connected, models = await llm.check_health()
     if not connected:
-        raise HTTPException(status_code=503, detail="Ollama is not running on localhost:11434")
-    if not models:
+        raise HTTPException(status_code=503, detail="Local model server is unavailable")
+    installed_tags = {tag.casefold() for tag in models}
+    requested_tag = config.model_name.casefold()
+    if not installed_tags.intersection({requested_tag, f"{requested_tag}:latest"}):
         raise HTTPException(
             status_code=503,
-            detail=f"No local Ollama model installed yet (expected {config.model_name})",
+            detail=f"Model {config.model_name} is missing. Check your model tag or restore the complete Riko ZIP.",
         )
 
     # Enforce hard DB-level privacy filtering whenever recording_safe is enabled
@@ -238,7 +239,7 @@ async def chat(req: ChatRequest) -> ChatResponse:
     messages = [system_msg] + recent + [{"role": "user", "content": user_text}]
 
     try:
-        # Single fast GPU call on the critical path (no blocking 2nd round-trip!)
+        # Single local inference call on the critical path (no blocking 2nd round-trip!)
         reply = await llm.chat(messages)
         active_model = await llm.resolve_model()
 

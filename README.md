@@ -5,13 +5,19 @@
 ### *Hey — feeling a little lonely?*
 **Meet Riko: a tiny, open-source, 100% local AI companion living in his own cozy pixel-art room.**
 
+**[Download Riko for Windows x64](https://github.com/RaffayCantCode/Riko-AI/releases/latest/download/Riko-AI-v1.2.0-win64.zip)**
+
+Right-click the ZIP, choose **Extract All**, then open **Riko.exe** in the extracted folder. Keep the `ollama` folder beside it. The download includes the local model and runtime. No account, Python, Godot or model installation is needed. The first reply can take a few seconds while Riko loads the model.
+
+**Built with Llama** · Llama 3.2 1B Instruct · 4-bit · CPU inference
+
 <p>
   <a href="https://github.com/RaffayCantCode/Riko-AI/releases/latest">
-    <img src="https://img.shields.io/badge/Download-v1.0.0%20Windows-d97354?style=for-the-badge&logo=windows&logoColor=white" alt="Download v1.0.0" />
+    <img src="https://img.shields.io/badge/Download-v1.2.0%20Windows-d97354?style=for-the-badge&logo=windows&logoColor=white" alt="Download v1.2.0" />
   </a>
   <img src="https://img.shields.io/badge/Godot-4.8-478cbf?style=for-the-badge&logo=godotengine&logoColor=white" alt="Godot 4.8" />
   <img src="https://img.shields.io/badge/Local%20AI-Ollama-2b1e1c?style=for-the-badge" alt="Local Ollama" />
-  <img src="https://img.shields.io/badge/Privacy-100%25%20Local-6f9974?style=for-the-badge" alt="100% Local" />
+  <img src="https://img.shields.io/badge/Privacy-Local%20Chat-6f9974?style=for-the-badge" alt="100% Local" />
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-e3ad4b?style=for-the-badge" alt="MIT License" />
   </a>
@@ -67,7 +73,7 @@ Drop any **`.pdf`**, **`.txt`**, or **`.md`** file into your personal `Documents
 
 ---
 
-## 100% Private, Local & Yours
+## Where Riko keeps your data
 
 Just like a real PC game, **zero personal data is ever stored inside the app folder**. Everything private lives strictly on your own computer inside your `Documents` folder:
 
@@ -80,28 +86,30 @@ Documents\Riko AI\
 └── books\               # Drop your .pdf, .txt, and .md books here!
 ```
 
-- **No cloud accounts. No API bills. No tracking.** Runs locally on your GPU/CPU via Ollama (`llama3.2:3b` by default).
-- **Creator & Recording-Safe Privacy Mode (`F2` / `F4`)**: Recording a YouTube Short or streaming? Hit **`F2`** for Clean Recording Mode (smooth cinematic follow-camera, crisp readable bubbles, Day badge kept clean, debug UI hidden) and hard **database-level privacy filtering**—any `private` conversations or `private_` books are strictly excluded from SQLite queries so nothing personal can ever surface on camera.
+- **No cloud accounts. No API bills. No tracking.** Runs locally on your CPU via bundled Ollama (Llama 3.2 1B, 4-bit).
+- **Recording controls**: F2 hides the interface and F4 filters private records. Check what is already on screen before recording.
 
 ---
 
-## Make Him Yours (Open-Source & Customizable)
+## How much memory does it use?
 
-Riko doesn't have to be named Riko, and he doesn't have to stay locked to one model. Open `Documents\Riko AI\config.json`:
+On a Windows x64 test PC the room and local services used about **420 MB idle** and **1.37 GB during chat**. Allow extra space for other apps. Riko loads the model on the first message and releases it after about 30 seconds of inactivity. Chat runs on the CPU. The room still uses a little graphics memory.
 
-```json
-{
-  "companion_name": "Riko",
-  "model": "llama3.2:3b",
-  "ollama_url": "http://127.0.0.1:11434",
-  "personality_note": "",
-  "max_history_turns": 12
-}
-```
+The included 1B model can mix up details, misread tone, or make up memories. Give it a correction if a reply feels off. You can use a stronger model with the same profile.
 
-- **Rename him** to anything you want—window title, UI, and identity update automatically.
-- **Upgrade his brain anytime** (`llama3.2:3b`, `gemma3:4b`, `qwen2.5:7b`, etc.) without losing a single memory, Day count, or book on his shelf.
-- **Mod the art & 3D chibi**: Both the procedural pixel-art generator ([tools/generate_pixel_assets.py](tools/generate_pixel_assets.py)) and the full Blender source ([assets/blender/riko_chibi.blend](assets/blender/riko_chibi.blend)) are right in the repo.
+---
+
+## Switch models (optional)
+
+The default works offline. To try a model from your own Ollama library, keep your memories, books and settings where they are.
+
+1. Close Riko. Install [Ollama for Windows](https://ollama.com/download/windows) if needed, open it, and run `ollama list` in PowerShell. If you want a new model, run a command such as `ollama pull qwen3:1.7b` first.
+2. Open `Documents\Riko AI\config.json` in Notepad. Change just the `model` line to the exact name from the list with `local:` in front. For example, use `"model": "local:qwen3:1.7b",`. Leave `ollama_url` at `http://127.0.0.1:11434`.
+3. Save, reopen Riko, then check the active model at [local health](http://127.0.0.1:8765/health). If the model is missing, check the spelling and that your own Ollama is running.
+
+**Switch back** by restoring `"model": "bundled",` and restarting. The personal model can stay installed. Larger models usually need more RAM.
+
+For a custom GGUF, a different server port or a previous installation, see [model switching and packaging](docs/PACKAGING.md). You can also change the name and personality note in the same config file.
 
 ---
 
@@ -114,11 +122,11 @@ When you run the standalone `Riko.exe`, it quietly checks GitHub Releases in the
 
 ---
 
-## Quick Start
+## Installation and building
 
 ### Option 1: Download Standalone Windows App *(Recommended)*
-1. Download the latest **`Riko-AI-v1.0.0-win64.zip`** from [**Releases**](https://github.com/RaffayCantCode/Riko-AI/releases/latest) and extract it anywhere.
-2. Make sure [Ollama](https://ollama.com) is installed with `ollama pull llama3.2:3b` *(or use the bundled all-in-one release if provided)*.
+1. Download the latest **`Riko-AI-v1.2.0-win64.zip`** from [**Releases**](https://github.com/RaffayCantCode/Riko-AI/releases/latest) and extract it anywhere.
+2. Extract the whole folder, including `ollama`. The runtime and model are inside. Built with Llama. See [packaging and model switching](docs/PACKAGING.md).
 3. Double-click **`Riko.exe`** — that's it! (The local brain starts invisibly and shuts down cleanly when you close the window.)
 
 ### Option 2: Run / Build from Source
@@ -130,7 +138,7 @@ py -3 -m venv .venv
 .\.venv\Scripts\pip install -r brain\requirements.txt
 
 # 2. Pull the default lightweight local model
-ollama pull llama3.2:3b
+ollama pull llama3.2:1b-instruct-q4_K_M
 
 # 3. Compile standalone Riko.exe + brain_server.exe (requires Godot 4.8)
 .\tools\build_release.ps1
@@ -153,10 +161,11 @@ ollama pull llama3.2:3b
 ---
 
 ## Roadmap
+- [x] **v1.2.0** — One Windows download with a bundled swappable CPU model, longer conversations and background resource controls.
 - [x] **v1.0.0** — Cozy 2D pixel room + Blender 3D chibi, A* autonomous routines, toss-a-note & in-world comic speech bubbles, 8-bit voice chirps, Living Bookshelf gradual RAG, real-time Day counter & Day/Night cycle, `Documents\Riko AI\` privacy isolation, standalone `Riko.exe`, and silent background Auto-Updater.
-- [ ] **v1.1+** — In-app character customization & swappable chibi outfits/colors.
-- [ ] **v1.2+** — Grid-based furniture placement, room decorating, and house expansion.
-- [ ] **v1.3+** — Ambient soundscapes (rain on window, cozy fireplace crackle) & richer expressive reactions.
+- [ ] **Future** — In-app character customization & swappable chibi outfits/colors.
+- [ ] **Future** — Grid-based furniture placement, room decorating, and house expansion.
+- [ ] **Future** — Ambient soundscapes (rain on window, cozy fireplace crackle) & richer expressive reactions.
 
 ---
 

@@ -3,10 +3,9 @@
     Repeatable one-command release builder for Riko AI (builds Riko.exe + brain_server.exe).
 .EXAMPLE
     .\tools\build_release.ps1
-    .\tools\build_release.ps1 -IncludeOllama
 #>
 param(
-    [switch]$IncludeOllama,
+    [switch]$IncludeOllama, # Compatibility with v1.0 build commands
     [string]$OutDir = ""
 )
 
@@ -15,6 +14,24 @@ $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 if (-not $OutDir) {
     $OutDir = Join-Path $RepoRoot "dist\Riko-AI"
 }
+$Version = & "$RepoRoot\.venv\Scripts\python.exe" -c "import sys; sys.path.insert(0, sys.argv[1]); from brain.version import APP_VERSION; print(APP_VERSION)" $RepoRoot
+if (!$Version) { throw "Cannot determine release version" }
+$Archive = Join-Path (Split-Path -Parent ([IO.Path]::GetFullPath($OutDir))) "Riko-AI-v$Version-win64.zip"
+$OutDir = [IO.Path]::GetFullPath($OutDir)
+$OllamaSrc = "$env:LOCALAPPDATA\Programs\Ollama"
+$ModelsSrc = "$env:USERPROFILE\.ollama\models"
+$Model = & "$RepoRoot\.venv\Scripts\python.exe" -c "import sys; sys.path.insert(0, sys.argv[1]); from brain.version import BUNDLED_MODEL; print(BUNDLED_MODEL)" $RepoRoot
+if (!($Model -match '^([a-zA-Z0-9._-]+):([a-zA-Z0-9._-]+)$')) { throw "Invalid default model tag" }
+$Manifest = "manifests\registry.ollama.ai\library\$($Matches[1])\$($Matches[2])"
+$ManifestPath = Join-Path $ModelsSrc $Manifest
+if (!(Test-Path $ManifestPath)) { throw "Run ollama pull $Model on the build machine." }
+$Image = Get-Content $ManifestPath -Raw | ConvertFrom-Json
+# Stage only explicitly selected release files, even on repeated builds.
+$Destination = $OutDir
+# Save a previous bundled runtime outside the app so obsolete weights cannot load.
+$PreviousRuntime = Join-Path $Destination "ollama"
+
+$OutDir = Join-Path $RepoRoot ("build\release-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 # Locate Godot 4 console executable
@@ -106,21 +123,42 @@ if ($LASTEXITCODE -ne 0 -or -not (Test-Path $RikoExe)) {
     throw "Godot export failed."
 }
 
-# Optional: bundle portable Ollama + pre-pulled models for zero-setup friend zip!
-if ($IncludeOllama) {
-    Write-Host "`n[Bonus] Bundling portable Ollama + local models..."
-    $OllamaSrc = "$env:LOCALAPPDATA\Programs\Ollama"
-    $OllamaDest = Join-Path $OutDir "ollama"
-    New-Item -ItemType Directory -Force -Path $OllamaDest | Out-Null
-    Copy-Item (Join-Path $OllamaSrc "ollama.exe") $OllamaDest -Force
-    if (Test-Path (Join-Path $OllamaSrc "lib")) {
-        Copy-Item (Join-Path $OllamaSrc "lib") (Join-Path $OllamaDest "lib") -Recurse -Force
-    }
-    $ModelsSrc = "$env:USERPROFILE\.ollama\models"
-    if (Test-Path $ModelsSrc) {
-        Copy-Item $ModelsSrc (Join-Path $OllamaDest "models") -Recurse -Force
+
+$Runtime = Join-Path $OutDir "ollama"
+$Models = Join-Path $Runtime "models"
+New-Item -ItemType Directory -Force -Path "$Models\blobs", (Split-Path "$Models\$Manifest"), "$Runtime\lib\ollama" | Out-Null
+Copy-Item "$OllamaSrc\ollama.exe" $Runtime
+# Only chat inference is shipped. Keep all CPU variants for different PCs.
+Get-ChildItem "$OllamaSrc\lib\ollama" -File |
+    Where-Object Name -NotMatch 'quantize' |
+    Copy-Item -Destination "$Runtime\lib\ollama"
+Copy-Item $ManifestPath "$Models\$Manifest"
+foreach ($Layer in @($Image.config) + $Image.layers) {
+    if ($Layer.digest -notmatch '^sha256:[a-f0-9]{64}$') { throw "Invalid model digest" }
+    $Blob = Join-Path $ModelsSrc ("blobs\" + $Layer.digest.Replace(':','-'))
+    if ((Get-FileHash $Blob).Hash -ne $Layer.digest.Substring(7)) { throw "Corrupt blob $Blob" }
+    Copy-Item $Blob "$Models\blobs"
+    if ($Layer.mediaType -eq 'application/vnd.ollama.image.license') {
+        Copy-Item $Blob "$Runtime\license-$($Layer.digest.Substring(7,8)).txt"
     }
 }
+curl.exe -fsSL https://raw.githubusercontent.com/ollama/ollama/main/LICENSE -o "$Runtime\Ollama-LICENSE.txt"
+if ($LASTEXITCODE) { throw "Missing Ollama license" }
+@"
+Built with Llama
+Llama 3.2 is licensed under the Llama 3.2 Community License, Copyright $([char]169) Meta Platforms, Inc. All Rights Reserved.
+"@ | Set-Content "$OutDir\Notice.txt" -Encoding UTF8
 
-Write-Host "`n=== Build Complete! ==="
-Get-ChildItem $OutDir | Select-Object Name, @{N='MB';E={[math]::Round($_.Length/1MB,1)}}
+New-Item -ItemType Directory -Force -Path $Destination | Out-Null
+& "$RepoRoot\.venv\Scripts\python.exe" "$PSScriptRoot\pack_windows.py" "$OutDir" "$Archive"
+if ($LASTEXITCODE) { throw "ZIP creation failed" }
+if ((Get-Item $Archive).Length -ge 2GB) { throw "ZIP exceeds GitHub asset limit." }
+if (Test-Path "$PreviousRuntime\ollama.exe") {
+    Move-Item -LiteralPath $PreviousRuntime -Destination (Join-Path $RepoRoot ("build\previous-ollama-" + [guid]::NewGuid()))
+}
+Get-ChildItem $OutDir -Recurse -File | ForEach-Object {
+    $Target = Join-Path $Destination $_.FullName.Substring($OutDir.Length + 1)
+    New-Item -ItemType Directory -Force -Path (Split-Path $Target) | Out-Null
+    Move-Item -LiteralPath $_.FullName -Destination $Target -Force
+}
+Write-Host "Built $Archive and $Destination"

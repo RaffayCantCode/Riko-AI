@@ -196,10 +196,15 @@ for ($i = 0; $i -lt 40; $i++) {{
     Start-Sleep -Milliseconds 250
 }}
 Start-Sleep -Milliseconds 500
-Get-Process -Name 'brain_server' -ErrorAction SilentlyContinue | Stop-Process -Force
+# Only shut down services launched from the installation being updated.
+$brainPath = Join-Path '{target_str}' 'brain_server.exe'
+$ollamaPath = Join-Path '{target_str}' 'ollama\\ollama.exe'
+Get-Process -Name 'brain_server', 'ollama' -ErrorAction SilentlyContinue |
+    Where-Object {{ $_.Path -in @($brainPath, $ollamaPath) }} |
+    Stop-Process -Force
 Start-Sleep -Milliseconds 400
 
-# Atomic copy of updated app files (preserves Documents/Riko AI/ and any local ollama/models/)
+# Merge updated app files (preserves Documents/Riko AI/ and any local ollama/models/)
 Get-ChildItem -Path '{staged_str}' | ForEach-Object {{
     Copy-Item -Path $_.FullName -Destination '{target_str}' -Recurse -Force
 }}

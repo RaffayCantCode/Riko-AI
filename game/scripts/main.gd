@@ -66,6 +66,13 @@ const CAMERA_ZOOMS := [3.0, 4.0, 5.0]
 const ROOM_CENTER := Vector2(240.0, 128.0)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		Engine.max_fps = 10
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		Engine.max_fps = 30
+
+
 func _ready() -> void:
 	riko.state_changed.connect(_on_riko_state_changed)
 	day_night.phase_changed.connect(func(_p, _i): _update_day_badge())
@@ -289,7 +296,7 @@ func _process(delta: float) -> void:
 
 		if _shown_chars >= _full_reply.length():
 			_is_typing_reply = false
-			_post_chat_timer = 5.5
+			_post_chat_timer = maxf(5.5, _full_reply.length() / 15.0)
 	elif _post_chat_timer > 0.0 and not brain.is_busy and not _bubble_in_flight:
 		_post_chat_timer -= delta
 		if _post_chat_timer <= 0.0:
@@ -339,7 +346,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_shown_chars = _full_reply.length()
 			speech_bubble.set_revealed_chars(-1)
 			_is_typing_reply = false
-			_post_chat_timer = 5.5
+			_post_chat_timer = maxf(5.5, _full_reply.length() / 15.0)
 		elif chat_input.has_focus():
 			chat_input.release_focus()
 		else:

@@ -37,7 +37,7 @@ USER_CONFIG_PATH = USER_ROOT / "config.json"
 
 DEFAULT_USER_CONFIG: Dict[str, Any] = {
     "companion_name": "Riko",
-    "model": "llama3.2:3b",
+    "model": "bundled",
     "ollama_url": "http://127.0.0.1:11434",
     "personality_note": "",
     "max_history_turns": 12,
