@@ -128,10 +128,13 @@ $Runtime = Join-Path $OutDir "ollama"
 $Models = Join-Path $Runtime "models"
 New-Item -ItemType Directory -Force -Path "$Models\blobs", (Split-Path "$Models\$Manifest"), "$Runtime\lib\ollama" | Out-Null
 Copy-Item "$OllamaSrc\ollama.exe" $Runtime
-# Only chat inference is shipped. Keep all CPU variants for different PCs.
+# Ship CPU variants + tiny Vulkan GPU backend (9.8 MB) for fast NVIDIA/AMD/Intel GPU acceleration!
 Get-ChildItem "$OllamaSrc\lib\ollama" -File |
     Where-Object Name -NotMatch 'quantize' |
     Copy-Item -Destination "$Runtime\lib\ollama"
+if (Test-Path "$OllamaSrc\lib\ollama\vulkan") {
+    Copy-Item "$OllamaSrc\lib\ollama\vulkan" "$Runtime\lib\ollama\vulkan" -Recurse -Force
+}
 Copy-Item $ManifestPath "$Models\$Manifest"
 # Ship the small template, tag and license files. Publish the GGUF separately.
 $WeightsName = & "$RepoRoot\.venv\Scripts\python.exe" -c "import sys; sys.path.insert(0,sys.argv[1]); from brain.model_setup import MODEL_ASSET; print(MODEL_ASSET)" $RepoRoot

@@ -41,7 +41,13 @@ async def _delayed_update_check() -> None:
 async def lifespan(_app: FastAPI):
     asyncio.create_task(_delayed_update_check())
     if model_setup:
-        asyncio.create_task(model_setup.install())
+        async def _setup_then_warm() -> None:
+            await model_setup.install()
+            if model_setup.state == "ready":
+                await llm.warmup()
+        asyncio.create_task(_setup_then_warm())
+    else:
+        asyncio.create_task(llm.warmup())
     yield
 
 
@@ -251,6 +257,7 @@ async def chat(req: ChatRequest) -> ChatResponse:
     day_info = store.get_day_info()
     enriched_room_ctx = f"Today is Day {day_info['day_number']} since you and your friend first met. {req.room_context}".strip()
 
+    is_first_meeting = len(recent) == 0 and len(memories) == 0
     system_msg = {
         "role": "system",
         "content": build_system_prompt(
@@ -261,6 +268,7 @@ async def chat(req: ChatRequest) -> ChatResponse:
             bookshelf_summary,
             companion_name=config.companion_name,
             personality_note=config.personality_note,
+            is_first_meeting=is_first_meeting,
         ),
     }
     messages = [system_msg] + recent + [{"role": "user", "content": user_text}]

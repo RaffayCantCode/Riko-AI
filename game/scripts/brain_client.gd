@@ -118,8 +118,7 @@ func _try_spawn_brain_silently() -> void:
 			OS.set_environment("OLLAMA_MODELS", cache)
 			OS.set_environment("OLLAMA_HOST", "127.0.0.1:11439")
 			OS.set_environment("OLLAMA_NO_CLOUD", "1")
-			OS.set_environment("OLLAMA_VULKAN", "0")
-			OS.set_environment("CUDA_VISIBLE_DEVICES", "-1")
+			OS.set_environment("OLLAMA_VULKAN", "1")
 			OS.set_environment("OLLAMA_NUM_PARALLEL", "1")
 			OS.set_environment("OLLAMA_MAX_LOADED_MODELS", "1")
 			# Store attention history in 8-bit form while keeping the same weights and context length.

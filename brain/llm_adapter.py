@@ -3,7 +3,6 @@
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Optional, Tuple
 import httpx
-from brain.version import BUNDLED_MODEL
 
 
 class LLMAdapter(ABC):
@@ -17,11 +16,10 @@ class LLMAdapter(ABC):
 
 
 class OllamaAdapter(LLMAdapter):
-    def __init__(self, base_url: str, model_name: str, timeout: float = 60.0) -> None:
+    def __init__(self, base_url: str, model_name: str, timeout: float = 90.0) -> None:
         self.base_url = base_url.rstrip("/")
         self.model_name = model_name
         self.timeout = timeout
-        # Persistent client reuses localhost TCP sockets for lower latency
         self._client = httpx.AsyncClient(timeout=timeout)
 
     async def check_health(self) -> Tuple[bool, List[str]]:
@@ -35,20 +33,34 @@ class OllamaAdapter(LLMAdapter):
             return False, []
 
     async def resolve_model(self) -> str:
-        """Let Ollama resolve exact tags and implicit :latest without picking unrelated weights."""
+        """Uses configured model directly (keeps explicit tags clean)."""
         return self.model_name
+
+    async def warmup(self) -> None:
+        """Quietly pre-loads the active model so the first reply is fast."""
+        try:
+            active_model = await self.resolve_model()
+            await self._client.post(
+                f"{self.base_url}/api/chat",
+                json={
+                    "model": active_model,
+                    "messages": [],
+                    "keep_alive": "15m",
+                    "options": {"num_ctx": 2048},
+                },
+                timeout=60.0,
+            )
+        except Exception:
+            pass
 
     async def chat(self, messages: List[Dict[str, str]], options: Optional[Dict[str, Any]] = None) -> str:
         active_model = await self.resolve_model()
         default_opts: Dict[str, Any] = {
-            "temperature": 0.68,
-            "top_p": 0.90,
+            "temperature": 0.80,
+            "top_p": 0.92,
             "repeat_penalty": 1.12,
-            "num_predict": 115,
-            "stop": ["\n\n"],
-            "num_ctx": 2048 if active_model == BUNDLED_MODEL else 4096,
-            "num_batch": 64,
-            "num_gpu": 0,
+            "num_predict": 140,
+            "num_ctx": 2048,
         }
         if options:
             default_opts.update(options)
@@ -57,7 +69,7 @@ class OllamaAdapter(LLMAdapter):
             "model": active_model,
             "messages": messages,
             "stream": False,
-            "keep_alive": "30s",
+            "keep_alive": "15m",
             "options": default_opts,
         }
         if active_model.startswith("qwen3:"):

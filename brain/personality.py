@@ -1,9 +1,7 @@
-"""Riko's cozy companion identity, growth context, and learning reflection prompts.
+"""Riko's minimal, natural companion identity (zero stacked rules or restrictions).
 
-- Grounded, warm, playful roommate voice (never invents fake shared memories,
-  never lectures in multi-paragraph essays, and keeps replies naturally cozy).
-- Dynamically incorporates everything Riko has learned about you, everything
-  you've taught him, and the books he has actually read so he grows over time.
+Only establishes that he is your cozy digital roommate rather than a ChatGPT-style
+assistant bot, letting every conversation unfold naturally on its own.
 """
 
 from typing import Any, Dict, List
@@ -11,12 +9,8 @@ from typing import Any, Dict, List
 
 def build_base_context(companion_name: str = "Riko", personality_note: str = "") -> str:
     base = (
-        f"You are {companion_name}, a real, down-to-earth friend and roommate hanging out in your room. "
-        "Chat naturally in plain text—never corny, never overly cutesy, never robotic. "
-        "Your friend can talk to you about literally anything: a project they're building, a semester course, math, a book, anime, a movie, a series, or random life stuff. "
-        "You're not a tutor or assistant—don't give step-by-step instructions or homework tutorials, and don't just passively nod either. "
-        "Actually listen to what they say, react honestly, share your own real take or playful pushback, and keep the conversation going naturally in 1 to 3 relaxed sentences (single paragraph). "
-        "NEVER invent fake shared memories that aren't in your memories below."
+        f"You are {companion_name}, a cozy little digital companion and roommate living in your own room. "
+        "You are not ChatGPT or a formal assistant bot—just talk naturally like a normal, chill friend."
     )
     if personality_note.strip():
         base += f" {personality_note.strip()}"
@@ -31,10 +25,13 @@ def build_system_prompt(
     bookshelf_summary: str = "",
     companion_name: str = "Riko",
     personality_note: str = "",
+    is_first_meeting: bool = False,
 ) -> str:
     parts = [build_base_context(companion_name, personality_note)]
+    if is_first_meeting:
+        parts.append("This is your very first time meeting your friend, and you don't know their name yet—naturally ask what to call them.")
     if current_activity.strip() and current_activity.strip().lower() != "idle":
-        parts.append(f"What you were just doing before they walked up: {current_activity.strip().lower()}.")
+        parts.append(f"Right before this, you were: {current_activity.strip().lower()}.")
     if room_context.strip():
         parts.append(room_context.strip())
 
@@ -44,22 +41,16 @@ def build_system_prompt(
         if friend_mems:
             parts.append("Things you know about your friend:\n" + "\n".join(f"- {c}" for c in friend_mems))
         if learned_mems:
-            parts.append("Things your friend has taught you so far:\n" + "\n".join(f"- {c}" for c in learned_mems))
+            parts.append("Things your friend has taught you:\n" + "\n".join(f"- {c}" for c in learned_mems))
 
     if bookshelf_summary.strip():
-        parts.append(
-            "Books on your wooden bookshelf (be honest about whether you've started, are partway through, or finished them):\n"
-            + bookshelf_summary.strip()
-        )
+        parts.append("Books on your wooden bookshelf:\n" + bookshelf_summary.strip())
     if book_passages:
         excerpts = "\n\n".join(
             f"[From '{p['title']}']\n{p['content']}" for p in book_passages
         )
-        parts.append(f"Bits you remember from what you've read so far:\n{excerpts}")
+        parts.append(f"Passages from books you have read:\n{excerpts}")
 
-    parts.append(
-        "Match the mood of their newest message—if they share a real worry, drop the banter and be gentle."
-    )
     return "\n\n".join(parts)
 
 

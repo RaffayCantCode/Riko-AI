@@ -11,7 +11,7 @@ import httpx
 from brain.version import BUNDLED_MODEL, GITHUB_REPO, MODEL_SHA256
 
 # Pin the original release: app updates must not cause another model download.
-MODEL_ASSET = "Riko-Llama-3.2-1B-Instruct-Q4_K_M.gguf"
+MODEL_ASSET = "Riko-Llama-3.2-3B.gguf"
 MODEL_URL = f"https://github.com/{GITHUB_REPO}/releases/download/v1.0.0/{MODEL_ASSET}"
 CHUNK = 512 * 1024
 

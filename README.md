@@ -4,7 +4,7 @@
 
 # ✦ Riko AI ✦
 
-**Built with Llama** · Llama 3.2 1B Instruct · 4-bit · Local CPU/GPU inference
+**Built with Llama** · Llama 3.2 3B · 4-bit · Automatic GPU (Vulkan) / CPU inference
 
 <p>
   <a href="https://github.com/RaffayCantCode/Riko-AI/releases/latest">
@@ -27,9 +27,9 @@
 
 1. Download **Riko-AI-v1.0.0-win64.zip**. Right-click it and choose **Extract All**.
 2. Double-click **Riko.exe** in the extracted folder. Keep the `ollama` folder beside it.
-3. Leave the window open for the one-time **808 MB** model download from GitHub. Riko shows progress in the chat bar. If the connection drops, click **Retry**. Then type a message and press **Enter**.
+3. Leave the window open for the one-time **1.88 GB** model download from GitHub. Riko shows progress in the chat bar. If the connection drops, click **Retry**. Then type a message and press **Enter**.
 
-No separate model selection, Ollama installation, Python or account needed. The initial transfer totals about **907 MB**. Future launches reuse the model and chat works offline. For everyday use, download just the Windows ZIP. GitHub's GGUF file is fetched automatically.
+No separate model selection, Ollama installation, Python or account needed. Future launches reuse the cached model and chat works completely offline. For everyday use, download just the Windows ZIP—GitHub's GGUF file is fetched automatically.
 
 <br />
 

@@ -24,7 +24,74 @@ const BG_COLOR := Color(0.97, 0.93, 0.85, 0.97)
 const BORDER_COLOR := Color(0.24, 0.16, 0.14, 1.0)
 const ACCENT_COLOR := Color(0.82, 0.48, 0.34, 1.0)
 const MAX_BUBBLE_WIDTH := 340.0
-const MAX_PAGE_CHARS := 185
+const MAX_PAGE_CHARS := 145
+
+
+func _split_into_cozy_pages(raw: String) -> Array[String]:
+	## Splits longer replies evenly into balanced 2-3 line RPG pages, breaking cleanly
+	## at sentence boundaries so every page is easy to read (no walls of text or 2-word orphans).
+	var cleaned := raw.strip_edges().replace("\r\n", "\n")
+	if cleaned == "":
+		return ["..."]
+	# Collapse multi-newlines into clean single spaces for smooth page balancing
+	var flat := " ".join(cleaned.split("\n", false))
+	while flat.find("  ") != -1:
+		flat = flat.replace("  ", " ")
+
+	if flat.length() <= MAX_PAGE_CHARS:
+		return [flat]
+
+	# Break into natural sentences first
+	var sentences: Array[String] = []
+	var buf := ""
+	for i in range(flat.length()):
+		var ch := flat[i]
+		buf += ch
+		var is_end := (ch == "." or ch == "!" or ch == "?")
+		var next_is_space := (i + 1 >= flat.length() or flat[i + 1] == " ")
+		if is_end and next_is_space and buf.strip_edges().length() >= 8:
+			sentences.append(buf.strip_edges())
+			buf = ""
+	if buf.strip_edges() != "":
+		sentences.append(buf.strip_edges())
+
+	# Split any overly long single sentence at word boundaries
+	var units: Array[String] = []
+	for s in sentences:
+		if s.length() <= MAX_PAGE_CHARS:
+			units.append(s)
+		else:
+			var w_buf := ""
+			for w in s.split(" ", false):
+				var cand := w if w_buf == "" else (w_buf + " " + w)
+				if cand.length() <= MAX_PAGE_CHARS:
+					w_buf = cand
+				else:
+					if w_buf != "":
+						units.append(w_buf)
+					w_buf = w
+			if w_buf != "":
+				units.append(w_buf)
+
+	# Divide evenly across pages so Page 1 and Page 2+ have balanced ~2-3 line lengths
+	var num_pages := maxi(2, int(ceil(float(flat.length()) / 128.0)))
+	var target_len := int(ceil(float(flat.length()) / float(num_pages)))
+
+	var pages: Array[String] = []
+	var cur := ""
+	for u in units:
+		var cand := u if cur == "" else (cur + " " + u)
+		if cur == "":
+			cur = u
+		elif cand.length() <= MAX_PAGE_CHARS and (cand.length() <= target_len + 22 or pages.size() == num_pages - 1):
+			cur = cand
+		else:
+			pages.append(cur)
+			cur = u
+	if cur != "":
+		pages.append(cur)
+
+	return pages if not pages.is_empty() else [flat.substr(0, MAX_PAGE_CHARS)]
 
 
 func _ready() -> void:

@@ -2,5 +2,5 @@
 
 APP_VERSION = "1.0.0"
 GITHUB_REPO = "RaffayCantCode/Riko-AI"
-BUNDLED_MODEL = "llama3.2:1b-instruct-q4_K_M"
-MODEL_SHA256 = "84fffd9ce0ecc7e0a36ec7a3c3aa21bb888213f8bf3db9408d5520a26412f06e"
+BUNDLED_MODEL = "llama3.2:3b"
+MODEL_SHA256 = "dde5aa3fc5ffc17176b5e8bdc82f587b24b2678c6c66101bf7da77af9f7ccdff"
