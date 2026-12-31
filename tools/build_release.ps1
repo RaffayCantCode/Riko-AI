@@ -63,6 +63,8 @@ $BuildWork = Join-Path $RepoRoot "build\pyinstaller"
     --hidden-import uvicorn.protocols.http.h11_impl `
     --hidden-import uvicorn.lifespan.on `
     --hidden-import brain.server `
+    --hidden-import brain.updater `
+    --hidden-import brain.version `
     (Join-Path $RepoRoot "brain\run_silent.py")
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed." }
 

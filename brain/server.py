@@ -21,19 +21,28 @@ from brain.personality import (
     build_memory_extraction_prompt,
     build_system_prompt,
 )
+from brain.updater import UpdateManager
+from brain.version import APP_VERSION
 
 llm = OllamaAdapter(base_url=config.ollama_url, model_name=config.model_name)
 store = MemoryStore()
 kb = KnowledgeStore()
+updater = UpdateManager()
+
+
+async def _delayed_update_check() -> None:
+    await asyncio.sleep(3.5)
+    await updater.check_and_stage(auto_download=True)
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     asyncio.create_task(llm.warmup())
+    asyncio.create_task(_delayed_update_check())
     yield
 
 
-app = FastAPI(title="Riko Brain Service", version="0.5.1", lifespan=lifespan)
+app = FastAPI(title="Riko Brain Service", version=APP_VERSION, lifespan=lifespan)
 
 
 class ChatRequest(BaseModel):
@@ -61,6 +70,11 @@ class BookIngestRequest(BaseModel):
     is_private: bool = False
 
 
+class UpdateApplyRequest(BaseModel):
+    app_dir: str
+    app_pid: int
+
+
 async def _extract_memory_bg(user_text: str, reply: str, visibility: str) -> None:
     """Runs quietly after a reply so Riko naturally remembers meaningful things long-term."""
     try:
@@ -81,16 +95,31 @@ async def health() -> Dict[str, object]:
     active_model = await llm.resolve_model() if connected else config.model_name
     return {
         "status": "ok",
+        "version": APP_VERSION,
         "companion": config.companion_name,
         "ollama_connected": connected,
         "model": active_model,
         "available_models": models,
         "day_info": store.get_day_info(),
+        "update": updater.snapshot(),
         "user_dir": str(USER_ROOT),
         "books_dir": str(USER_BOOKS_DIR),
         "config_path": str(USER_CONFIG_PATH),
         "stats": store.stats(recording_safe=False),
     }
+
+
+@app.get("/update/status")
+async def update_status() -> Dict[str, Any]:
+    return updater.snapshot()
+
+
+@app.post("/update/apply")
+async def update_apply(req: UpdateApplyRequest) -> Dict[str, Any]:
+    ok, msg = updater.launch_apply_helper(req.app_dir, req.app_pid)
+    if not ok:
+        raise HTTPException(status_code=400, detail=msg)
+    return {"status": "restarting", "message": msg}
 
 
 @app.get("/state")

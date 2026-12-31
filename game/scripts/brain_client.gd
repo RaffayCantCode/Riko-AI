@@ -15,6 +15,8 @@ signal book_ingested(title: String, chunks: int)
 signal book_ingest_failed(reason: String)
 signal books_updated(books: Array)
 signal reading_progressed(book: Dictionary)
+signal update_status_changed(info: Dictionary)
+signal update_apply_started()
 
 @export var base_url: String = "http://127.0.0.1:8765"
 @export var auto_manage_backend: bool = true
@@ -26,6 +28,7 @@ var _state_post_req: HTTPRequest
 var _book_req: HTTPRequest
 var _books_list_req: HTTPRequest
 var _read_tick_req: HTTPRequest
+var _update_apply_req: HTTPRequest
 
 var _managed_brain_pid: int = -1
 var _managed_ollama_pid: int = -1
@@ -67,6 +70,11 @@ func _ready() -> void:
 	_read_tick_req.timeout = 5.0
 	add_child(_read_tick_req)
 	_read_tick_req.request_completed.connect(_on_read_tick_completed)
+
+	_update_apply_req = HTTPRequest.new()
+	_update_apply_req.timeout = 5.0
+	add_child(_update_apply_req)
+	_update_apply_req.request_completed.connect(_on_update_apply_completed)
 
 	# Boot Riko's invisible local brain right away on app launch (no separate window!)
 	_try_spawn_brain_silently()
@@ -203,6 +211,22 @@ func send_read_tick() -> void:
 	_read_tick_req.request(base_url + "/books/read_tick", PackedStringArray(), HTTPClient.METHOD_POST, "")
 
 
+func apply_update() -> void:
+	if _update_apply_req.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		return
+	var payload := JSON.stringify({
+		"app_dir": OS.get_executable_path().get_base_dir(),
+		"app_pid": OS.get_process_id(),
+	})
+	var headers := PackedStringArray(["Content-Type: application/json"])
+	_update_apply_req.request(base_url + "/update/apply", headers, HTTPClient.METHOD_POST, payload)
+
+
+func _on_update_apply_completed(result: int, response_code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+	if result == HTTPRequest.RESULT_SUCCESS and response_code == 200:
+		update_apply_started.emit()
+
+
 func _on_health_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
 		_try_spawn_brain_silently()
@@ -215,6 +239,8 @@ func _on_health_completed(result: int, response_code: int, _headers: PackedStrin
 	var day_num := 1
 	if typeof(parsed.get("day_info")) == TYPE_DICTIONARY:
 		day_num = int(parsed["day_info"].get("day_number", 1))
+	if typeof(parsed.get("update")) == TYPE_DICTIONARY:
+		update_status_changed.emit(parsed["update"])
 	health_updated.emit(
 		true,
 		bool(parsed.get("ollama_connected", false)),

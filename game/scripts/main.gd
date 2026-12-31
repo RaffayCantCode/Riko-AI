@@ -22,6 +22,10 @@ extends Node2D
 @onready var top_status: MarginContainer = $HUD/TopStatus
 @onready var status_label: Label = $HUD/TopStatus/StatusLabel
 @onready var day_label: Label = $HUD/DayBadge/DayLabel
+@onready var update_pill: PanelContainer = $HUD/UpdatePill
+@onready var update_label: Label = $HUD/UpdatePill/HBox/UpdateLabel
+@onready var update_restart_btn: Button = $HUD/UpdatePill/HBox/RestartButton
+@onready var update_dismiss_btn: Button = $HUD/UpdatePill/HBox/DismissButton
 @onready var bubble_fx: MessageBubbleFX = $HUD/BubbleFX
 @onready var speech_bubble: RikoSpeechBubble = $HUD/RikoSpeechBubble
 @onready var whisper_pill: PanelContainer = $HUD/WhisperPill
@@ -34,6 +38,7 @@ var _riko_state_text: String = "Chilling"
 var _companion_name: String = "Riko"
 var _day_number: int = 1
 var _brain_online: bool = false
+var _update_dismissed: bool = false
 
 # Dialogue & flying-bubble synchronization state
 var _bubble_in_flight: bool = false
@@ -75,6 +80,18 @@ func _ready() -> void:
 	brain.book_ingest_failed.connect(_on_book_ingest_failed)
 	brain.books_updated.connect(_on_books_updated)
 	brain.reading_progressed.connect(_on_reading_progressed)
+	brain.update_status_changed.connect(_on_update_status_changed)
+	brain.update_apply_started.connect(func(): get_tree().quit())
+
+	update_restart_btn.pressed.connect(func():
+		update_restart_btn.disabled = true
+		update_label.text = "Restarting..."
+		brain.apply_update()
+	)
+	update_dismiss_btn.pressed.connect(func():
+		_update_dismissed = true
+		update_pill.visible = false
+	)
 
 	bubble_fx.bubble_arrived.connect(_on_message_bubble_arrived)
 	get_window().files_dropped.connect(_on_files_dropped)
@@ -116,6 +133,8 @@ func _check_cli_screenshot() -> void:
 	var out_path := ""
 	var demo_bubble := ""
 	var demo_time := -1.0
+	var record_mode := ""
+	var record_dir := ""
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--screenshot="):
 			out_path = arg.trim_prefix("--screenshot=")
@@ -125,6 +144,16 @@ func _check_cli_screenshot() -> void:
 			demo_bubble = arg.trim_prefix("--demo-bubble=")
 		elif arg.begins_with("--demo-time="):
 			demo_time = float(arg.trim_prefix("--demo-time="))
+		elif arg.begins_with("--record-demo="):
+			record_mode = arg.trim_prefix("--record-demo=")
+		elif arg.begins_with("--record-dir="):
+			record_dir = arg.trim_prefix("--record-dir=")
+
+	if record_mode != "" and record_dir != "":
+		await _run_gif_capture(record_mode, record_dir)
+		get_tree().quit()
+		return
+
 	if out_path != "":
 		if demo_time >= 0.0:
 			day_night.set_time_of_day(demo_time)
@@ -140,6 +169,63 @@ func _check_cli_screenshot() -> void:
 		print("UNIFIED_CHECK brain_online=", _brain_online, " status=", _brain_status_text, " day=", _day_number, " phase=", day_night.get_phase_name())
 		get_tree().quit()
 		return
+
+
+func _run_gif_capture(mode: String, out_dir: String) -> void:
+	# Hide debug chrome for clean promotional captures while keeping the Day badge!
+	top_status.visible = false
+	brain.auto_manage_backend = false
+	var frame_idx := 0
+
+	if mode == "chat":
+		day_night.set_time_of_day(0.32)
+		bookshelf_visual.set_books([
+			{"title": "The Hobbit", "status": "reading", "progress_pct": 50},
+			{"title": "Dune", "status": "unread", "progress_pct": 0},
+		])
+		var prompt := "hey riko!"
+		var reply := "oh hey! was just chilling in my room—what's up?"
+		for step in range(88):
+			# Step 6..18: type "hey riko!" into the floating Whisper Pill
+			if step >= 6 and step <= 18:
+				var chars := mini(prompt.length(), step - 5)
+				chat_input.text = prompt.substr(0, chars)
+			# Step 20: launch flying note bubble into his room!
+			elif step == 20:
+				chat_input.clear()
+				_bubble_in_flight = true
+				_has_queued_reply = true
+				_queued_reply_text = reply
+				_queued_reply_emotion = "happy"
+				var pill_rect := whisper_pill.get_global_rect()
+				var launch_pos := pill_rect.position + Vector2(pill_rect.size.x * 0.5, 4.0)
+				bubble_fx.launch_message_bubble(prompt, launch_pos, _get_riko_head_screen_pos)
+
+			for _f in range(3):
+				await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			var img := get_viewport().get_texture().get_image()
+			img.resize(720, 405, Image.INTERPOLATE_BILINEAR)
+			img.save_png(out_dir.path_join("f_%03d.png" % frame_idx))
+			frame_idx += 1
+
+	elif mode == "world":
+		bookshelf_visual.set_books([
+			{"title": "Starlight Fox", "status": "unread", "progress_pct": 0},
+			{"title": "The Hobbit", "status": "reading", "progress_pct": 50},
+			{"title": "Dune", "status": "finished", "progress_pct": 100},
+		])
+		for step in range(96):
+			# Smooth sweep from Morning (0.14) -> Day (0.38) -> Golden Evening (0.63) -> Starry Night (0.88)
+			var tod := lerpf(0.14, 0.90, float(step) / 95.0)
+			day_night.set_time_of_day(tod)
+			for _f in range(3):
+				await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			var img := get_viewport().get_texture().get_image()
+			img.resize(720, 405, Image.INTERPOLATE_BILINEAR)
+			img.save_png(out_dir.path_join("f_%03d.png" % frame_idx))
+			frame_idx += 1
 
 
 func _process(delta: float) -> void:
@@ -426,6 +512,26 @@ func _on_brain_health(online: bool, ollama_connected: bool, model_name: String, 
 
 func _update_day_badge() -> void:
 	day_label.text = "%s  Day %d · %s" % [day_night.get_phase_icon(), _day_number, day_night.get_phase_name()]
+
+
+func _on_update_status_changed(info: Dictionary) -> void:
+	if _update_dismissed or _recording_mode:
+		update_pill.visible = false
+		return
+	var st := str(info.get("status", "idle"))
+	var latest := str(info.get("latest_version", ""))
+	var pct := int(info.get("progress_pct", 0))
+	match st:
+		"downloading":
+			update_pill.visible = true
+			update_restart_btn.visible = false
+			update_label.text = "↓ Updating to v%s (%d%%)" % [latest, pct]
+		"ready":
+			update_pill.visible = true
+			update_restart_btn.visible = true
+			update_label.text = "✦ v%s ready — restart to update" % latest
+		_:
+			update_pill.visible = false
 
 
 func _on_riko_state_changed(state_name: String) -> void:

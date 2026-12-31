@@ -1,4 +1,4 @@
-[gd_scene load_steps=32 format=3]
+[gd_scene load_steps=34 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://scenes/riko/riko.tscn" id="2_riko"]
@@ -111,6 +111,33 @@ content_margin_left = 14.0
 content_margin_top = 5.0
 content_margin_right = 14.0
 content_margin_bottom = 5.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_update_pill"]
+bg_color = Color(0.15, 0.19, 0.16, 0.92)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.56, 0.78, 0.58, 0.9)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+content_margin_left = 12.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_update_btn"]
+bg_color = Color(0.42, 0.65, 0.45, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+content_margin_left = 10.0
+content_margin_top = 2.0
+content_margin_right = 10.0
+content_margin_bottom = 2.0
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
@@ -286,6 +313,47 @@ text = "☀  Day 1 · Daytime"
 horizontal_alignment = 1
 vertical_alignment = 1
 
+[node name="UpdatePill" type="PanelContainer" parent="HUD"]
+visible = false
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -290.0
+offset_top = 54.0
+offset_right = -18.0
+offset_bottom = 86.0
+grow_horizontal = 0
+theme_override_styles/panel = SubResource("StyleBox_update_pill")
+
+[node name="HBox" type="HBoxContainer" parent="HUD/UpdatePill"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="UpdateLabel" type="Label" parent="HUD/UpdatePill/HBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.92, 0.97, 0.91, 1)
+theme_override_font_sizes/font_size = 12
+text = "✦ Update ready"
+vertical_alignment = 1
+
+[node name="RestartButton" type="Button" parent="HUD/UpdatePill/HBox"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.99, 0.98, 0.95, 1)
+theme_override_font_sizes/font_size = 12
+theme_override_styles/normal = SubResource("StyleBox_update_btn")
+theme_override_styles/hover = SubResource("StyleBox_update_btn")
+text = "Restart"
+
+[node name="DismissButton" type="Button" parent="HUD/UpdatePill/HBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.8, 0.86, 0.8, 0.85)
+theme_override_font_sizes/font_size = 12
+theme_override_styles/normal = SubResource("StyleBox_line_empty")
+theme_override_styles/hover = SubResource("StyleBox_line_empty")
+text = "×"
+
 [node name="BubbleFX" type="Control" parent="HUD"]
 layout_mode = 3
 anchors_preset = 15
@@ -305,25 +373,31 @@ offset_bottom = 64.0
 mouse_filter = 2
 script = ExtResource("16_speech")
 
-[node name="BubblePanel" type="PanelContainer" parent="HUD/RikoSpeechBubble"]
+[node name="BubblePanel" type="Panel" parent="HUD/RikoSpeechBubble"]
 layout_mode = 0
 offset_right = 240.0
 offset_bottom = 52.0
 theme_override_styles/panel = SubResource("StyleBox_speech_bubble")
 
 [node name="Margin" type="MarginContainer" parent="HUD/RikoSpeechBubble/BubblePanel"]
-layout_mode = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 theme_override_constants/margin_left = 16
 theme_override_constants/margin_top = 10
 theme_override_constants/margin_right = 16
 theme_override_constants/margin_bottom = 10
 
 [node name="BubbleText" type="Label" parent="HUD/RikoSpeechBubble/BubblePanel/Margin"]
-custom_minimum_size = Vector2(54, 0)
 layout_mode = 2
+size_flags_vertical = 1
 theme_override_colors/font_color = Color(0.17, 0.12, 0.11, 1)
 theme_override_font_sizes/font_size = 16
 text = "..."
+vertical_alignment = 1
 autowrap_mode = 3
 
 [node name="WhisperPill" type="PanelContainer" parent="HUD"]

@@ -5,7 +5,7 @@ class_name RikoSpeechBubble
 ## Pre-measures the final reply size once and reveals characters via visible_characters
 ## so the bubble NEVER shakes, jumps, or re-wraps mid-sentence!
 
-@onready var panel: PanelContainer = $BubblePanel
+@onready var panel: Panel = $BubblePanel
 @onready var text_label: Label = $BubblePanel/Margin/BubbleText
 
 var _is_open: bool = false
@@ -98,20 +98,20 @@ func hide_bubble() -> void:
 func _lock_box_for_text(sample_text: String) -> void:
 	var font := text_label.get_theme_font("font")
 	var fsize := text_label.get_theme_font_size("font_size")
-	var raw_w := font.get_string_size(sample_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x
-	var target_text_w := clampf(ceilf(raw_w) + 8.0, 68.0, 315.0)
+	var single_w := font.get_string_size(sample_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x
+	var target_text_w := clampf(ceilf(single_w) + 8.0, 68.0, 315.0)
 
-	# Temporarily set full text to measure exact final wrapped height once
-	text_label.custom_minimum_size = Vector2(target_text_w, 0.0)
+	# Measure exact wrapped height directly with Font API (accurate on the exact same frame!)
+	var wrapped_sz := font.get_multiline_string_size(sample_text, HORIZONTAL_ALIGNMENT_LEFT, target_text_w, fsize)
+	var target_text_h := maxf(ceilf(wrapped_sz.y) + 4.0, float(fsize) + 6.0)
+
+	text_label.custom_minimum_size = Vector2(target_text_w, target_text_h)
 	text_label.text = sample_text
 	text_label.visible_characters = -1
-	panel.custom_minimum_size = Vector2.ZERO
-	panel.reset_size()
 
-	var final_sz := panel.get_combined_minimum_size()
-	final_sz.x = ceilf(maxf(final_sz.x, target_text_w + 32.0))
-	final_sz.y = ceilf(final_sz.y)
-	_locked_size = final_sz
+	# MarginContainer padding (16 L/R, 10 T/B) + 3px border on each side
+	_locked_size = Vector2(ceilf(target_text_w + 38.0), ceilf(target_text_h + 24.0))
+	text_label.custom_minimum_size = Vector2.ZERO
 	panel.custom_minimum_size = _locked_size
 	panel.size = _locked_size
 
