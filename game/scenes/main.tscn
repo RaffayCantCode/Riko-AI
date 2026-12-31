@@ -1,0 +1,372 @@
+[gd_scene load_steps=32 format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="PackedScene" path="res://scenes/riko/riko.tscn" id="2_riko"]
+[ext_resource type="Texture2D" path="res://assets/sprites/room_backdrop.png" id="3_room"]
+[ext_resource type="Texture2D" path="res://assets/sprites/rug.png" id="4_rug"]
+[ext_resource type="Texture2D" path="res://assets/sprites/bed.png" id="5_bed"]
+[ext_resource type="Texture2D" path="res://assets/sprites/desk.png" id="6_desk"]
+[ext_resource type="Texture2D" path="res://assets/sprites/chair.png" id="7_chair"]
+[ext_resource type="Texture2D" path="res://assets/sprites/bookshelf.png" id="8_shelf"]
+[ext_resource type="Texture2D" path="res://assets/sprites/lamp.png" id="9_lamp"]
+[ext_resource type="Texture2D" path="res://assets/sprites/armchair.png" id="10_armchair"]
+[ext_resource type="Texture2D" path="res://assets/sprites/plant.png" id="11_plant"]
+[ext_resource type="Texture2D" path="res://assets/sprites/warm_glow.png" id="12_glow"]
+[ext_resource type="Script" path="res://scripts/brain_client.gd" id="13_brain"]
+[ext_resource type="Script" path="res://scripts/chirp_synth.gd" id="14_chirp"]
+[ext_resource type="Script" path="res://scripts/riko_autonomy.gd" id="15_autonomy"]
+[ext_resource type="Script" path="res://scripts/riko_speech_bubble.gd" id="16_speech"]
+[ext_resource type="Script" path="res://scripts/message_bubble_fx.gd" id="17_fx"]
+[ext_resource type="Script" path="res://scripts/bookshelf_visual.gd" id="18_shelfvis"]
+[ext_resource type="Script" path="res://scripts/day_night_cycle.gd" id="19_daynight"]
+
+[sub_resource type="RectangleShape2D" id="Rect_wall_h"]
+size = Vector2(288, 16)
+
+[sub_resource type="RectangleShape2D" id="Rect_wall_v"]
+size = Vector2(16, 184)
+
+[sub_resource type="RectangleShape2D" id="Rect_bed"]
+size = Vector2(36, 30)
+
+[sub_resource type="RectangleShape2D" id="Rect_desk"]
+size = Vector2(42, 16)
+
+[sub_resource type="RectangleShape2D" id="Rect_shelf"]
+size = Vector2(34, 16)
+
+[sub_resource type="CanvasItemMaterial" id="CanvasMat_add"]
+blend_mode = 1
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_speech_bubble"]
+bg_color = Color(0.97, 0.93, 0.85, 0.97)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.24, 0.16, 0.14, 1)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+shadow_color = Color(0.08, 0.04, 0.03, 0.32)
+shadow_size = 6
+shadow_offset = Vector2(0, 3)
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_whisper_pill"]
+bg_color = Color(0.16, 0.11, 0.1, 0.93)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.84, 0.7, 0.52, 0.92)
+corner_radius_top_left = 24
+corner_radius_top_right = 24
+corner_radius_bottom_right = 24
+corner_radius_bottom_left = 24
+content_margin_left = 16.0
+content_margin_top = 6.0
+content_margin_right = 8.0
+content_margin_bottom = 6.0
+shadow_color = Color(0.04, 0.02, 0.02, 0.42)
+shadow_size = 10
+shadow_offset = Vector2(0, 4)
+
+[sub_resource type="StyleBoxEmpty" id="StyleBox_line_empty"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_send_normal"]
+bg_color = Color(0.8, 0.43, 0.32, 1)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+content_margin_left = 12.0
+content_margin_top = 4.0
+content_margin_right = 12.0
+content_margin_bottom = 4.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_send_hover"]
+bg_color = Color(0.89, 0.51, 0.39, 1)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+content_margin_left = 12.0
+content_margin_top = 4.0
+content_margin_right = 12.0
+content_margin_bottom = 4.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_day_badge"]
+bg_color = Color(0.15, 0.1, 0.09, 0.88)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.84, 0.7, 0.52, 0.85)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+content_margin_left = 14.0
+content_margin_top = 5.0
+content_margin_right = 14.0
+content_margin_bottom = 5.0
+
+[node name="Main" type="Node2D"]
+script = ExtResource("1_main")
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(240, 128)
+zoom = Vector2(3, 3)
+position_smoothing_enabled = true
+position_smoothing_speed = 5.0
+
+[node name="BrainClient" type="Node" parent="."]
+script = ExtResource("13_brain")
+
+[node name="ChirpSynth" type="Node" parent="."]
+script = ExtResource("14_chirp")
+
+[node name="RikoAutonomy" type="Node" parent="."]
+script = ExtResource("15_autonomy")
+
+[node name="RoomBackdrop" type="Sprite2D" parent="."]
+position = Vector2(240, 122)
+texture = ExtResource("3_room")
+
+[node name="DayNightCycle" type="Node2D" parent="."]
+script = ExtResource("19_daynight")
+
+[node name="RoomTint" type="CanvasModulate" parent="."]
+color = Color(1, 0.99, 0.96, 1)
+
+[node name="Rug" type="Sprite2D" parent="."]
+position = Vector2(236, 152)
+texture = ExtResource("4_rug")
+
+[node name="RoomWalls" type="StaticBody2D" parent="."]
+
+[node name="TopWall" type="CollisionShape2D" parent="RoomWalls"]
+position = Vector2(240, 78)
+shape = SubResource("Rect_wall_h")
+
+[node name="BottomWall" type="CollisionShape2D" parent="RoomWalls"]
+position = Vector2(240, 214)
+shape = SubResource("Rect_wall_h")
+
+[node name="LeftWall" type="CollisionShape2D" parent="RoomWalls"]
+position = Vector2(95, 122)
+shape = SubResource("Rect_wall_v")
+
+[node name="RightWall" type="CollisionShape2D" parent="RoomWalls"]
+position = Vector2(385, 122)
+shape = SubResource("Rect_wall_v")
+
+[node name="WorldYSort" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="Bed" type="StaticBody2D" parent="WorldYSort"]
+position = Vector2(134, 108)
+
+[node name="Sprite2D" type="Sprite2D" parent="WorldYSort/Bed"]
+position = Vector2(0, -10)
+texture = ExtResource("5_bed")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="WorldYSort/Bed"]
+position = Vector2(0, -8)
+shape = SubResource("Rect_bed")
+
+[node name="Lamp1" type="Sprite2D" parent="WorldYSort"]
+position = Vector2(174, 96)
+offset = Vector2(0, -14)
+texture = ExtResource("9_lamp")
+
+[node name="Plant2" type="Sprite2D" parent="WorldYSort"]
+position = Vector2(202, 96)
+offset = Vector2(0, -10)
+texture = ExtResource("11_plant")
+
+[node name="Desk" type="StaticBody2D" parent="WorldYSort"]
+position = Vector2(242, 102)
+
+[node name="Sprite2D" type="Sprite2D" parent="WorldYSort/Desk"]
+position = Vector2(0, -10)
+texture = ExtResource("6_desk")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="WorldYSort/Desk"]
+position = Vector2(0, -6)
+shape = SubResource("Rect_desk")
+
+[node name="Chair" type="Sprite2D" parent="WorldYSort"]
+position = Vector2(242, 118)
+offset = Vector2(0, -10)
+texture = ExtResource("7_chair")
+
+[node name="Bookshelf" type="StaticBody2D" parent="WorldYSort"]
+position = Vector2(338, 98)
+
+[node name="Sprite2D" type="Sprite2D" parent="WorldYSort/Bookshelf"]
+position = Vector2(0, -20)
+texture = ExtResource("8_shelf")
+
+[node name="BookshelfVisual" type="Node2D" parent="WorldYSort/Bookshelf"]
+script = ExtResource("18_shelfvis")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="WorldYSort/Bookshelf"]
+position = Vector2(0, -8)
+shape = SubResource("Rect_shelf")
+
+[node name="Lamp2" type="Sprite2D" parent="WorldYSort"]
+position = Vector2(310, 172)
+offset = Vector2(0, -14)
+texture = ExtResource("9_lamp")
+
+[node name="Armchair" type="Sprite2D" parent="WorldYSort"]
+position = Vector2(342, 180)
+offset = Vector2(0, -12)
+texture = ExtResource("10_armchair")
+
+[node name="Plant1" type="Sprite2D" parent="WorldYSort"]
+position = Vector2(120, 192)
+offset = Vector2(0, -10)
+texture = ExtResource("11_plant")
+
+[node name="Riko" parent="WorldYSort" instance=ExtResource("2_riko")]
+position = Vector2(226, 152)
+
+[node name="LightingLayer" type="Node2D" parent="."]
+
+[node name="LampGlow1" type="Sprite2D" parent="LightingLayer"]
+material = SubResource("CanvasMat_add")
+modulate = Color(1, 0.9, 0.68, 0.42)
+position = Vector2(174, 80)
+scale = Vector2(1.05, 1.05)
+texture = ExtResource("12_glow")
+
+[node name="LampGlow2" type="Sprite2D" parent="LightingLayer"]
+material = SubResource("CanvasMat_add")
+modulate = Color(1, 0.9, 0.68, 0.45)
+position = Vector2(310, 156)
+scale = Vector2(1.15, 1.15)
+texture = ExtResource("12_glow")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="TopStatus" type="MarginContainer" parent="HUD"]
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 36.0
+grow_horizontal = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 18
+
+[node name="StatusLabel" type="Label" parent="HUD/TopStatus"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.88, 0.8, 0.68, 0.88)
+theme_override_font_sizes/font_size = 14
+text = "Riko: Chilling"
+
+[node name="DayBadge" type="PanelContainer" parent="HUD"]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -196.0
+offset_top = 12.0
+offset_right = -18.0
+offset_bottom = 46.0
+grow_horizontal = 0
+theme_override_styles/panel = SubResource("StyleBox_day_badge")
+
+[node name="DayLabel" type="Label" parent="HUD/DayBadge"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.97, 0.91, 0.78, 1)
+theme_override_font_sizes/font_size = 14
+text = "☀  Day 1 · Daytime"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BubbleFX" type="Control" parent="HUD"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("17_fx")
+
+[node name="RikoSpeechBubble" type="Control" parent="HUD"]
+visible = false
+layout_mode = 3
+anchors_preset = 0
+offset_right = 240.0
+offset_bottom = 64.0
+mouse_filter = 2
+script = ExtResource("16_speech")
+
+[node name="BubblePanel" type="PanelContainer" parent="HUD/RikoSpeechBubble"]
+layout_mode = 0
+offset_right = 240.0
+offset_bottom = 52.0
+theme_override_styles/panel = SubResource("StyleBox_speech_bubble")
+
+[node name="Margin" type="MarginContainer" parent="HUD/RikoSpeechBubble/BubblePanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 10
+
+[node name="BubbleText" type="Label" parent="HUD/RikoSpeechBubble/BubblePanel/Margin"]
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.17, 0.12, 0.11, 1)
+theme_override_font_sizes/font_size = 16
+text = "..."
+autowrap_mode = 3
+
+[node name="WhisperPill" type="PanelContainer" parent="HUD"]
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -225.0
+offset_top = -66.0
+offset_right = 225.0
+offset_bottom = -18.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_styles/panel = SubResource("StyleBox_whisper_pill")
+
+[node name="HBox" type="HBoxContainer" parent="HUD/WhisperPill"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Icon" type="Label" parent="HUD/WhisperPill/HBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.77, 0.46, 1)
+theme_override_font_sizes/font_size = 17
+text = "✦"
+
+[node name="ChatInput" type="LineEdit" parent="HUD/WhisperPill/HBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.97, 0.93, 0.85, 1)
+theme_override_colors/font_placeholder_color = Color(0.76, 0.67, 0.56, 0.78)
+theme_override_colors/caret_color = Color(0.95, 0.77, 0.46, 1)
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBox_line_empty")
+theme_override_styles/focus = SubResource("StyleBox_line_empty")
+theme_override_styles/read_only = SubResource("StyleBox_line_empty")
+placeholder_text = "toss a note into Riko's room..."
+
+[node name="SendButton" type="Button" parent="HUD/WhisperPill/HBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.99, 0.96, 0.9, 1)
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBox_send_normal")
+theme_override_styles/hover = SubResource("StyleBox_send_hover")
+theme_override_styles/pressed = SubResource("StyleBox_send_hover")
+text = "↗"

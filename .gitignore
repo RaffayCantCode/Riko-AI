@@ -1,0 +1,31 @@
+# Godot
+game/.godot/
+*.translation
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Packaging / Build outputs
+dist/
+build/
+*.spec
+Riko.exe
+Riko.pck
+brain_server.exe
+ollama/
+
+# Personal user data (lives in Documents/Riko AI/ — never commit to GitHub!)
+*.db
+*.sqlite
+*.sqlite3
+*.log
+brain/data/
+books/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.tmp

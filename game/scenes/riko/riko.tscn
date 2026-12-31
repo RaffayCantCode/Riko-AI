@@ -1,0 +1,79 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/riko_controller.gd" id="1_ctrl"]
+[ext_resource type="Script" path="res://scripts/riko_3d_animator.gd" id="2_anim3d"]
+[ext_resource type="Shader" path="res://assets/shaders/pixel_chibi_outline.gdshader" id="3_shader"]
+[ext_resource type="Texture2D" path="res://assets/sprites/riko_shadow.png" id="4_shadow"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_feet"]
+radius = 5.5
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_outline"]
+shader = ExtResource("3_shader")
+shader_parameter/outline_color = Color(0.169, 0.118, 0.11, 1)
+shader_parameter/alpha_threshold = 0.45
+shader_parameter/color_steps = 14.0
+
+[sub_resource type="Environment" id="Environment_riko"]
+background_mode = 0
+ambient_light_source = 2
+ambient_light_color = Color(1, 0.93, 0.84, 1)
+ambient_light_energy = 0.72
+
+[node name="Riko" type="CharacterBody2D"]
+y_sort_enabled = false
+collision_layer = 2
+collision_mask = 1
+script = ExtResource("1_ctrl")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -1)
+shape = SubResource("CircleShape2D_feet")
+
+[node name="ShadowSprite" type="Sprite2D" parent="."]
+position = Vector2(0, 0)
+scale = Vector2(0.85, 0.85)
+texture = ExtResource("4_shadow")
+
+[node name="PixelSprite" type="Sprite2D" parent="."]
+texture_filter = 1
+material = SubResource("ShaderMaterial_outline")
+position = Vector2(0, -11)
+scale = Vector2(0.5, 0.5)
+
+[node name="EmoteLabel" type="Label" parent="."]
+offset_left = -20.0
+offset_top = -46.0
+offset_right = 20.0
+offset_bottom = -30.0
+theme_override_colors/font_color = Color(0.98, 0.94, 0.85, 1)
+theme_override_colors/font_outline_color = Color(0.169, 0.118, 0.11, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 9
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="SubViewport" type="SubViewport" parent="."]
+own_world_3d = true
+transparent_bg = true
+msaa_3d = 0
+size = Vector2i(104, 104)
+render_target_update_mode = 4
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="SubViewport"]
+environment = SubResource("Environment_riko")
+
+[node name="KeyLight" type="DirectionalLight3D" parent="SubViewport"]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 3, 2)
+light_color = Color(1, 0.93, 0.82, 1)
+light_energy = 1.15
+
+[node name="Camera3D" type="Camera3D" parent="SubViewport"]
+transform = Transform3D(1, 0, 0, 0, 0.927184, 0.374607, 0, -0.374607, 0.927184, 0, 1.56, 2.55)
+projection = 1
+size = 2.05
+near = 0.1
+far = 20.0
+
+[node name="Riko3D" type="Node3D" parent="SubViewport"]
+script = ExtResource("2_anim3d")
