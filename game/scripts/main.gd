@@ -37,6 +37,8 @@ var _brain_status_text: String = "Brain: Waking up..."
 var _riko_state_text: String = "Chilling"
 var _companion_name: String = "Riko"
 var _day_number: int = 1
+var _setup_status := ""
+var _setup_retry := false
 var _brain_online: bool = false
 var _update_dismissed: bool = false
 
@@ -80,6 +82,7 @@ func _ready() -> void:
 	autonomy.needs_updated.connect(func(n): brain.save_state({"needs": n, "time_of_day": day_night.time_of_day}))
 
 	brain.health_updated.connect(_on_brain_health)
+	brain.setup_changed.connect(_on_setup_changed)
 	brain.reply_received.connect(_on_brain_reply)
 	brain.request_failed.connect(_on_brain_error)
 	brain.state_loaded.connect(_on_state_loaded)
@@ -262,7 +265,7 @@ func _process(delta: float) -> void:
 
 	# Faster polling while auto-started brain is booting (1.5s), then relaxed 6s checks
 	_health_poll_timer += delta
-	var poll_interval := 1.5 if not _brain_online else 6.0
+	var poll_interval := 1.0 if not _brain_online or _setup_status != "" else 6.0
 	if _health_poll_timer >= poll_interval:
 		_health_poll_timer = 0.0
 		if not brain.is_busy:
@@ -358,6 +361,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_chat_submitted(raw_text: String) -> void:
+	if _setup_status != "":
+		if _setup_retry:
+			brain.retry_model_setup()
+		return
 	var msg := raw_text.strip_edges()
 	if msg == "" or brain.is_busy or _bubble_in_flight:
 		return
@@ -495,6 +502,28 @@ func _on_brain_error(reason: String) -> void:
 	autonomy.resume_from_chat()
 
 
+func _on_setup_changed(info: Dictionary) -> void:
+	var state := str(info.get("state", "ready"))
+	if state == "ready" and _setup_status == "":
+		return
+	_setup_retry = state == "error"
+	match state:
+		"ready":
+			_setup_status = ""
+		"downloading":
+			var done := int(float(info.get("received", 0)) / 1000000.0)
+			var total := int(float(info.get("total", 0)) / 1000000.0)
+			_setup_status = "First chat setup: downloading %d / %d MB from GitHub" % [done, total]
+		"error":
+			_setup_status = str(info.get("error", "Check your connection, then retry."))
+		_:
+			_setup_status = "Checking Riko's local model..."
+	chat_input.editable = _setup_status == "" and not brain.is_busy
+	chat_input.placeholder_text = _setup_status if _setup_status != "" else "toss a note into %s's room..." % _companion_name
+	send_button.disabled = not chat_input.editable and not _setup_retry
+	send_button.text = "Retry" if _setup_retry else "↗"
+
+
 func _on_brain_health(online: bool, ollama_connected: bool, model_name: String, day_number: int, comp_name: String) -> void:
 	var just_came_online := online and not _brain_online
 	_brain_online = online
@@ -505,7 +534,10 @@ func _on_brain_health(online: bool, ollama_connected: bool, model_name: String, 
 	if day_number > 0:
 		_day_number = day_number
 		_update_day_badge()
-	if not online:
+	if _setup_status != "":
+		chat_input.placeholder_text = _setup_status
+		_brain_status_text = "First launch: " + _setup_status
+	elif not online:
 		_brain_status_text = "Brain: Waking up..."
 	elif not ollama_connected:
 		_brain_status_text = "Brain: Waiting for Ollama"

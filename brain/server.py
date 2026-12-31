@@ -13,6 +13,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 from brain.config import config
+from brain.model_setup import bundled_setup
 from brain.user_paths import USER_BOOKS_DIR, USER_CONFIG_PATH, USER_ROOT
 from brain.knowledge_store import KnowledgeStore
 from brain.llm_adapter import OllamaAdapter
@@ -25,6 +26,7 @@ from brain.updater import UpdateManager
 from brain.version import APP_VERSION
 
 llm = OllamaAdapter(base_url=config.ollama_url, model_name=config.model_name)
+model_setup = bundled_setup(config.model_name, config.ollama_url)
 store = MemoryStore()
 kb = KnowledgeStore()
 updater = UpdateManager()
@@ -38,6 +40,8 @@ async def _delayed_update_check() -> None:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     asyncio.create_task(_delayed_update_check())
+    if model_setup:
+        asyncio.create_task(model_setup.install())
     yield
 
 
@@ -88,6 +92,13 @@ async def _extract_memory_bg(user_text: str, reply: str, visibility: str) -> Non
         pass
 
 
+@app.post("/model/retry")
+async def retry_setup() -> dict:
+    if model_setup and model_setup.state == "error":
+        asyncio.create_task(model_setup.install())
+    return {"status": "ok"}
+
+
 @app.get("/health")
 async def health() -> Dict[str, object]:
     connected, models = await llm.check_health()
@@ -99,6 +110,7 @@ async def health() -> Dict[str, object]:
         "ollama_connected": connected,
         "model": active_model,
         "available_models": models,
+        "setup": model_setup.snapshot() if model_setup else {"state": "ready"},
         "day_info": store.get_day_info(),
         "update": updater.snapshot(),
         "user_dir": str(USER_ROOT),
@@ -191,6 +203,8 @@ async def chat(req: ChatRequest) -> ChatResponse:
     if not user_text:
         raise HTTPException(status_code=400, detail="Empty message")
 
+    if model_setup and model_setup.state != "ready":
+        raise HTTPException(status_code=503, detail="First-time model setup is still in progress.")
     connected, models = await llm.check_health()
     if not connected:
         raise HTTPException(status_code=503, detail="Local model server is unavailable")

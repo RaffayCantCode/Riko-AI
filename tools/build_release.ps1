@@ -133,10 +133,19 @@ Get-ChildItem "$OllamaSrc\lib\ollama" -File |
     Where-Object Name -NotMatch 'quantize' |
     Copy-Item -Destination "$Runtime\lib\ollama"
 Copy-Item $ManifestPath "$Models\$Manifest"
+# Ship the small template, tag and license files. Publish the GGUF separately.
+$WeightsName = & "$RepoRoot\.venv\Scripts\python.exe" -c "import sys; sys.path.insert(0,sys.argv[1]); from brain.model_setup import MODEL_ASSET; print(MODEL_ASSET)" $RepoRoot
+if (!$WeightsName) { throw "Cannot determine model asset name" }
+$WeightAsset = Join-Path (Split-Path $Archive) $WeightsName
+New-Item -ItemType Directory -Force -Path (Split-Path $Archive) | Out-Null
 foreach ($Layer in @($Image.config) + $Image.layers) {
     if ($Layer.digest -notmatch '^sha256:[a-f0-9]{64}$') { throw "Invalid model digest" }
     $Blob = Join-Path $ModelsSrc ("blobs\" + $Layer.digest.Replace(':','-'))
     if ((Get-FileHash $Blob).Hash -ne $Layer.digest.Substring(7)) { throw "Corrupt blob $Blob" }
+    if ($Layer.mediaType -eq 'application/vnd.ollama.image.model') {
+        Copy-Item -LiteralPath $Blob -Destination $WeightAsset -Force
+        continue
+    }
     Copy-Item $Blob "$Models\blobs"
     if ($Layer.mediaType -eq 'application/vnd.ollama.image.license') {
         Copy-Item $Blob "$Runtime\license-$($Layer.digest.Substring(7,8)).txt"
@@ -154,11 +163,11 @@ New-Item -ItemType Directory -Force -Path $Destination | Out-Null
 if ($LASTEXITCODE) { throw "ZIP creation failed" }
 if ((Get-Item $Archive).Length -ge 2GB) { throw "ZIP exceeds GitHub asset limit." }
 if (Test-Path "$PreviousRuntime\ollama.exe") {
-    Move-Item -LiteralPath $PreviousRuntime -Destination (Join-Path $RepoRoot ("build\previous-ollama-" + [guid]::NewGuid()))
+    [IO.Directory]::Move($PreviousRuntime, (Join-Path $RepoRoot ("build\previous-ollama-" + [guid]::NewGuid())))
 }
 Get-ChildItem $OutDir -Recurse -File | ForEach-Object {
     $Target = Join-Path $Destination $_.FullName.Substring($OutDir.Length + 1)
     New-Item -ItemType Directory -Force -Path (Split-Path $Target) | Out-Null
     Move-Item -LiteralPath $_.FullName -Destination $Target -Force
 }
-Write-Host "Built $Archive and $Destination"
+Write-Host "Built $Archive, $WeightAsset and $Destination"

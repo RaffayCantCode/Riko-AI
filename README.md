@@ -3,11 +3,17 @@
 # ✦ Riko AI ✦
 
 ### *Hey — feeling a little lonely?*
-**Meet Riko: a tiny, open-source, 100% local AI companion living in his own cozy pixel-art room.**
+**Meet Riko: a tiny, open-source, local AI companion living in his own cozy pixel-art room.**
 
 **[Download Riko for Windows x64](https://github.com/RaffayCantCode/Riko-AI/releases/latest/download/Riko-AI-v1.2.0-win64.zip)**
 
-Right-click the ZIP, choose **Extract All**, then open **Riko.exe** in the extracted folder. Keep the `ollama` folder beside it. The download includes the local model and runtime. No account, Python, Godot or model installation is needed. The first reply can take a few seconds while Riko loads the model.
+**Windows first start**
+
+1. Download **Riko-AI-v1.2.0-win64.zip** (99.5 MB). Right-click it and choose **Extract All**.
+2. Double-click **Riko.exe** in the extracted folder. Keep the `ollama` folder beside it.
+3. Leave the window open for the one-time **808 MB** model download from GitHub. Riko shows progress in the chat bar. If the connection drops, click **Retry**. Then type a message and press **Enter**.
+
+No separate model selection, Ollama installation, Python or account needed. The initial transfer totals about **907 MB**. Future launches reuse the model and chat works offline. For everyday use, download just the Windows ZIP. GitHub's GGUF file is fetched automatically.
 
 **Built with Llama** · Llama 3.2 1B Instruct · 4-bit · CPU inference
 
@@ -95,13 +101,13 @@ Documents\Riko AI\
 
 On a Windows x64 test PC the room and local services used about **420 MB idle** and **1.37 GB during chat**. Allow extra space for other apps. Riko loads the model on the first message and releases it after about 30 seconds of inactivity. Chat runs on the CPU. The room still uses a little graphics memory.
 
-The included 1B model can mix up details, misread tone, or make up memories. Give it a correction if a reply feels off. You can use a stronger model with the same profile.
+The default 1B model can mix up details, misread tone, or make up memories. Give it a correction if a reply feels off. You can use a stronger model with the same profile.
 
 ---
 
 ## Switch models (optional)
 
-The default works offline. To try a model from your own Ollama library, keep your memories, books and settings where they are.
+After first setup, the default works offline. To try a model from your own Ollama library, keep your memories, books and settings where they are.
 
 1. Close Riko. Install [Ollama for Windows](https://ollama.com/download/windows) if needed, open it, and run `ollama list` in PowerShell. If you want a new model, run a command such as `ollama pull qwen3:1.7b` first.
 2. Open `Documents\Riko AI\config.json` in Notepad. Change just the `model` line to the exact name from the list with `local:` in front. For example, use `"model": "local:qwen3:1.7b",`. Leave `ollama_url` at `http://127.0.0.1:11434`.
@@ -126,7 +132,7 @@ When you run the standalone `Riko.exe`, it quietly checks GitHub Releases in the
 
 ### Option 1: Download Standalone Windows App *(Recommended)*
 1. Download the latest **`Riko-AI-v1.2.0-win64.zip`** from [**Releases**](https://github.com/RaffayCantCode/Riko-AI/releases/latest) and extract it anywhere.
-2. Extract the whole folder, including `ollama`. The runtime and model are inside. Built with Llama. See [packaging and model switching](docs/PACKAGING.md).
+2. Keep the ollama folder alongside the EXEs. Connect to the internet for the one-time 808 MB model download on launch. [First-run help and model switching](docs/PACKAGING.md).
 3. Double-click **`Riko.exe`** — that's it! (The local brain starts invisibly and shuts down cleanly when you close the window.)
 
 ### Option 2: Run / Build from Source
@@ -161,7 +167,7 @@ ollama pull llama3.2:1b-instruct-q4_K_M
 ---
 
 ## Roadmap
-- [x] **v1.2.0** — One Windows download with a bundled swappable CPU model, longer conversations and background resource controls.
+- [x] **v1.2.0** — Small Windows ZIP, automatic model setup on first launch, offline chat and optional model switching.
 - [x] **v1.0.0** — Cozy 2D pixel room + Blender 3D chibi, A* autonomous routines, toss-a-note & in-world comic speech bubbles, 8-bit voice chirps, Living Bookshelf gradual RAG, real-time Day counter & Day/Night cycle, `Documents\Riko AI\` privacy isolation, standalone `Riko.exe`, and silent background Auto-Updater.
 - [ ] **Future** — In-app character customization & swappable chibi outfits/colors.
 - [ ] **Future** — Grid-based furniture placement, room decorating, and house expansion.

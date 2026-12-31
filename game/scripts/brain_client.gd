@@ -7,6 +7,7 @@ class_name BrainClient
 ## - Also ensures local Ollama is awake in the background.
 ## - Exposes clean async signals for chat, state, Day counter, and living bookshelf.
 
+signal setup_changed(info: Dictionary)
 signal health_updated(online: bool, ollama_connected: bool, model_name: String, day_number: int, companion_name: String)
 signal reply_received(reply: String, emotion: String, model_name: String)
 signal request_failed(reason: String)
@@ -107,7 +108,14 @@ func _try_spawn_brain_silently() -> void:
 	var bundled_models := exe_dir.path_join("ollama/models")
 	if FileAccess.file_exists(bundled_ollama):
 		if DirAccess.dir_exists_absolute(bundled_models):
-			OS.set_environment("OLLAMA_MODELS", bundled_models)
+			# Cache weights outside the install folder so new versions reuse them.
+			var cache_root := OS.get_environment("RIKO_DATA_DIR")
+			if cache_root.is_empty():
+				cache_root = OS.get_environment("LOCALAPPDATA").path_join("Riko AI")
+			var cache := cache_root.path_join("models")
+			DirAccess.make_dir_recursive_absolute(cache)
+			OS.set_environment("RIKO_MODEL_SEED", bundled_models)
+			OS.set_environment("OLLAMA_MODELS", cache)
 			OS.set_environment("OLLAMA_HOST", "127.0.0.1:11439")
 			OS.set_environment("OLLAMA_NO_CLOUD", "1")
 			OS.set_environment("OLLAMA_VULKAN", "0")
@@ -246,6 +254,7 @@ func _on_health_completed(result: int, response_code: int, _headers: PackedStrin
 	if typeof(parsed) != TYPE_DICTIONARY:
 		health_updated.emit(false, false, "", 0, "")
 		return
+	setup_changed.emit(parsed.get("setup", {}))
 	var day_num := 1
 	if typeof(parsed.get("day_info")) == TYPE_DICTIONARY:
 		day_num = int(parsed["day_info"].get("day_number", 1))
@@ -320,3 +329,14 @@ func _on_chat_completed(result: int, response_code: int, _headers: PackedStringA
 		str(parsed.get("emotion", "talk")),
 		str(parsed.get("model", ""))
 	)
+
+func retry_model_setup() -> void:
+	var req := HTTPRequest.new()
+	add_child(req)
+	req.timeout = 5.0
+	req.request_completed.connect(func(_result, _code, _headers, _body):
+		req.queue_free()
+		check_health()
+	)
+	if req.request(base_url + "/model/retry", PackedStringArray(), HTTPClient.METHOD_POST, "") != OK:
+		req.queue_free()

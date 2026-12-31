@@ -1,10 +1,16 @@
 # Riko AI 1.2.0 for Windows x64
 
-Extract the entire ZIP and run **Riko.exe**. Keep both EXEs, Notice.txt and the ollama folder together. Built with Llama. The release includes Llama 3.2 1B (4-bit), the Ollama CLI, CPU libraries and license files. Chat works offline. The updater checks GitHub when connected.
+Download **Riko-AI-v1.2.0-win64.zip** (99.5 MB) from [GitHub Releases](https://github.com/RaffayCantCode/Riko-AI/releases/latest). Right-click it, choose **Extract All**, then run **Riko.exe** with the included ollama folder alongside it. Built with Llama.
 
-## Share on GitHub
+## First launch
 
-Attach **Riko-AI-v1.2.0-win64.zip** from dist to the v1.2.0 GitHub Release as a release asset. The dist folder is ignored by Git. Users need just this one download. The GitHub source archives and Riko.exe alone lack the runtime and weights. For a clean upgrade, extract into a new folder. The profile stays in Documents.
+Allow about 1.2 GB free space for the extracted app, local model and profile. The first launch downloads **808 MB** of model data from GitHub. Watch progress in the chat bar. Click **Retry** after a connection failure. Riko asks for the remaining bytes if the server supports resuming. A damaged complete file is rejected before use. After setup, chat works offline. The updater checks for app releases when connected.
+
+Windows stores the model under `%LOCALAPPDATA%\Riko AI\models`. Keep this cache when updating or moving the app. A missing or corrupted file triggers a new download. Editing companion settings or switching models keeps the cache. Your conversations and books stay in Documents. Developers can use RIKO_DATA_DIR for an isolated test profile, including its own model cache. A personal Ollama tag bypasses setup.
+
+## Publish on GitHub
+
+Attach both generated assets from dist to **v1.2.0**. The Windows ZIP contains the room, brain, portable CPU runtime, licenses and model metadata. The separate **Riko-Llama-3.2-1B-Instruct-Q4_K_M.gguf** contains the weights. Keep that model asset available at [the pinned download address](https://github.com/RaffayCantCode/Riko-AI/releases/download/v1.2.0/Riko-Llama-3.2-1B-Instruct-Q4_K_M.gguf) across later updates. Riko verifies the byte count and SHA-256 before enabling the tag. Pin a new URL and digest together only when changing models. A user installing the ZIP has no manual download step.
 
 ## Background resource use
 
@@ -47,6 +53,6 @@ ollama pull llama3.2:1b-instruct-q4_K_M
 .\tools\build_release.ps1
 ```
 
-The script stages a fresh build, checks each referenced model blob against its manifest, and creates dist\Riko-AI-v1.2.0-win64.zip plus the runnable dist\Riko-AI folder. Only the selected manifest and its dependencies enter the ZIP. Share the ZIP from the builder since reused output folders may contain additional local files. The old -IncludeOllama flag is optional.
+The script stages a fresh build, checks each referenced model blob against its manifest, and creates dist\Riko-AI-v1.2.0-win64.zip plus the runnable dist\Riko-AI folder. The weights are staged separately for upload. Share the ZIP from the builder since reused output folders may contain additional local files. The old -IncludeOllama flag is optional.
 
 To test, extract into a fresh folder, set RIKO_DATA_DIR to an empty temporary folder, launch Riko.exe, and inspect http://127.0.0.1:8765/health for the version, model and connection. Send two related messages, close Riko and verify the packaged processes exit.
