@@ -40,15 +40,26 @@ async def _delayed_update_check() -> None:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     asyncio.create_task(_delayed_update_check())
+    setup_task: asyncio.Task | None = None
     if model_setup:
         async def _setup_then_warm() -> None:
             await model_setup.install()
             if model_setup.state == "ready":
                 await llm.warmup()
-        asyncio.create_task(_setup_then_warm())
+        setup_task = asyncio.create_task(_setup_then_warm())
     else:
         asyncio.create_task(llm.warmup())
-    yield
+    try:
+        yield
+    finally:
+        if setup_task and not setup_task.done():
+            setup_task.cancel()
+            try:
+                await setup_task
+            except asyncio.CancelledError:
+                pass
+        if model_setup and model_setup.state != "ready":
+            model_setup.cleanup_incomplete()
 
 
 app = FastAPI(title="Riko Brain Service", version=APP_VERSION, lifespan=lifespan)

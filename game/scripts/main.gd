@@ -450,6 +450,7 @@ func _on_state_loaded(state: Dictionary, day_info: Dictionary) -> void:
 		day_night.set_time_of_day(float(state["time_of_day"]))
 	if day_info.has("day_number"):
 		_day_number = int(day_info["day_number"])
+		autonomy.day_number = _day_number
 		_update_day_badge()
 
 

@@ -22,9 +22,11 @@ var _waypoints: PackedVector2Array = PackedVector2Array()
 var _waypoint_idx: int = 0
 var _has_path: bool = false
 var _arrival_state: Riko3DAnimator.AnimState = Riko3DAnimator.AnimState.IDLE
+var _walk_state: Riko3DAnimator.AnimState = Riko3DAnimator.AnimState.WALK
 var _arrival_facing: Vector2 = Vector2.DOWN
 var _arrival_snap_pos: Vector2 = Vector2.ZERO
 var _use_arrival_snap: bool = false
+var _arrival_z_index: int = 0
 var _exit_pos: Vector2 = Vector2.ZERO
 var _has_exit_pos: bool = false
 
@@ -43,6 +45,12 @@ const STATE_NAMES := {
 	Riko3DAnimator.AnimState.HAPPY: "Happy",
 	Riko3DAnimator.AnimState.CURIOUS: "Curious",
 	Riko3DAnimator.AnimState.SLEEPY: "Sleepy",
+	Riko3DAnimator.AnimState.BROWSE_SHELF: "Browsing books",
+	Riko3DAnimator.AnimState.PICK_BOOK: "Picking a book",
+	Riko3DAnimator.AnimState.CARRY_WALK: "Carrying a book",
+	Riko3DAnimator.AnimState.STRETCH: "Stretching",
+	Riko3DAnimator.AnimState.HUM: "Vibing",
+	Riko3DAnimator.AnimState.WRITE: "Doodling",
 }
 
 const STATE_EMOTES := {
@@ -56,6 +64,12 @@ const STATE_EMOTES := {
 	Riko3DAnimator.AnimState.HAPPY: "♥",
 	Riko3DAnimator.AnimState.CURIOUS: "?",
 	Riko3DAnimator.AnimState.SLEEPY: "zz",
+	Riko3DAnimator.AnimState.BROWSE_SHELF: "",
+	Riko3DAnimator.AnimState.PICK_BOOK: "!",
+	Riko3DAnimator.AnimState.CARRY_WALK: "",
+	Riko3DAnimator.AnimState.STRETCH: "~",
+	Riko3DAnimator.AnimState.HUM: "♪",
+	Riko3DAnimator.AnimState.WRITE: "",
 }
 
 
@@ -71,22 +85,27 @@ func follow_path(
 	on_arrive_facing: Vector2,
 	snap_pos: Vector2 = Vector2.ZERO,
 	use_snap: bool = false,
-	exit_pos: Vector2 = Vector2.ZERO
+	exit_pos: Vector2 = Vector2.ZERO,
+	arrival_z_index: int = 0,
+	walk_state: Riko3DAnimator.AnimState = Riko3DAnimator.AnimState.WALK
 ) -> void:
 	# If Riko was tucked into bed/chair, step cleanly back to exit spot first
 	if _has_exit_pos:
 		global_position = _exit_pos
 		_has_exit_pos = false
 		body_collider.disabled = false
+	z_index = 0
 
 	_is_attending_user = false
 	_waypoints = path
 	_waypoint_idx = 0
 	_has_path = path.size() > 0
 	_arrival_state = on_arrive_state
+	_walk_state = walk_state
 	_arrival_facing = on_arrive_facing
 	_arrival_snap_pos = snap_pos
 	_use_arrival_snap = use_snap
+	_arrival_z_index = arrival_z_index
 	_exit_pos = exit_pos
 	_stuck_timer = 0.0
 
@@ -126,6 +145,7 @@ func finish_conversation() -> void:
 		global_position = _exit_pos
 		_has_exit_pos = false
 		body_collider.disabled = false
+	z_index = 0
 	_set_state(Riko3DAnimator.AnimState.IDLE)
 
 
@@ -156,7 +176,7 @@ func _physics_process(delta: float) -> void:
 	velocity = dir * move_speed
 	move_and_slide()
 	animator_3d.set_facing_vector_2d(dir)
-	_set_state(Riko3DAnimator.AnimState.WALK)
+	_set_state(_walk_state)
 
 	# Safety guard: if somehow blocked for >0.8s, skip to arrival cleanly
 	if global_position.distance_to(_last_pos) < 0.25:
@@ -175,6 +195,7 @@ func _finish_arrival() -> void:
 		body_collider.disabled = true
 		global_position = _arrival_snap_pos
 		_has_exit_pos = true
+	z_index = _arrival_z_index
 	animator_3d.set_facing_vector_2d(_arrival_facing)
 	_set_state(_arrival_state)
 	arrived_at_destination.emit()

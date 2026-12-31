@@ -33,6 +33,7 @@ var _update_apply_req: HTTPRequest
 
 var _managed_brain_pid: int = -1
 var _managed_ollama_pid: int = -1
+var _model_cache_dir: String = ""
 var _spawn_attempted: bool = false
 var is_busy: bool = false
 
@@ -113,6 +114,7 @@ func _try_spawn_brain_silently() -> void:
 			if cache_root.is_empty():
 				cache_root = OS.get_environment("LOCALAPPDATA").path_join("Riko AI")
 			var cache := cache_root.path_join("models")
+			_model_cache_dir = cache
 			DirAccess.make_dir_recursive_absolute(cache)
 			OS.set_environment("RIKO_MODEL_SEED", bundled_models)
 			OS.set_environment("OLLAMA_MODELS", cache)
@@ -160,6 +162,20 @@ func shutdown_managed_backend() -> void:
 		else:
 			OS.kill(_managed_ollama_pid)
 		_managed_ollama_pid = -1
+	_cleanup_incomplete_model_download()
+
+
+func _cleanup_incomplete_model_download() -> void:
+	if _model_cache_dir.is_empty() or not DirAccess.dir_exists_absolute(_model_cache_dir):
+		return
+	var manifest := _model_cache_dir.path_join("manifests/registry.ollama.ai/library/llama3.2/3b")
+	if FileAccess.file_exists(manifest):
+		return
+	# Download was cancelled or closed before finishing: wipe all partial/incomplete files
+	if OS.get_name() == "Windows":
+		OS.execute("cmd", PackedStringArray(["/c", "rmdir", "/s", "/q", _model_cache_dir]))
+	else:
+		OS.execute("rm", PackedStringArray(["-rf", _model_cache_dir]))
 
 
 func check_health() -> void:

@@ -1,9 +1,11 @@
 """Install the default Ollama image in a per-user cache on first launch."""
 
 import asyncio
+import atexit
 import hashlib
 import json
 import os
+import shutil
 from pathlib import Path
 
 import httpx
@@ -24,9 +26,35 @@ class ModelSetup:
         self.received = 0
         self.total = 0
         self.error = ""
+        self._active_partial: Path | None = None
+        atexit.register(self.cleanup_incomplete)
 
     def snapshot(self) -> dict:
         return {"state": self.state, "received": self.received, "total": self.total, "error": self.error}
+
+    def cleanup_incomplete(self) -> None:
+        """Delete any partial/incomplete model files if a download was cancelled or interrupted."""
+        if self.state == "ready":
+            return
+        try:
+            if self._active_partial and self._active_partial.exists():
+                self._active_partial.unlink(missing_ok=True)
+            self._active_partial = None
+            if not self.cache.exists():
+                return
+            # Remove any .part or .tmp files left anywhere in the model cache
+            for pattern in ("*.part", "*.tmp"):
+                for leftover in self.cache.rglob(pattern):
+                    leftover.unlink(missing_ok=True)
+            # If the target manifest is not installed yet, wipe incomplete blobs so nothing half-installed remains
+            name, tag = BUNDLED_MODEL.split(":")
+            manifest = self.cache / "manifests/registry.ollama.ai/library" / name / tag
+            if not manifest.is_file():
+                blobs = self.cache / "blobs"
+                if blobs.exists():
+                    shutil.rmtree(blobs, ignore_errors=True)
+        except OSError:
+            pass
 
     @staticmethod
     def matches(path: Path, size: int, digest: str) -> bool:
@@ -36,42 +64,41 @@ class ModelSetup:
             return hashlib.file_digest(src, "sha256").hexdigest() == digest
 
     async def fetch(self, dest: Path) -> None:
-        # Ollama can prune unreferenced files from blobs/ when it starts.
+        # Always start clean so cancelled/aborted downloads never leave partial files behind.
         partial = self.cache / (dest.name + ".part")
-        offset = partial.stat().st_size if partial.exists() else 0
-        if offset >= self.total:
-            offset = 0
-        self.received = offset
+        partial.unlink(missing_ok=True)
+        self._active_partial = partial
+        self.received = 0
         self.state = "downloading"
-        headers = {"Range": f"bytes={offset}-"} if offset else {}
-        async with httpx.AsyncClient(follow_redirects=True, timeout=45) as client:
-            async with client.stream("GET", MODEL_URL, headers=headers) as res:
-                res.raise_for_status()
-                if res.status_code == 200:
-                    self.received = 0
-                elif res.status_code != 206 or not res.headers.get("Content-Range", "").startswith(
-                    f"bytes {offset}-"
-                ):
-                    raise ValueError("Invalid resume range")
-                with partial.open("ab" if self.received else "wb") as file:
-                    async for chunk in res.aiter_bytes(CHUNK):
-                        if self.received + len(chunk) > self.total:
-                            raise ValueError("Model exceeds expected size")
-                        file.write(chunk)
-                        self.received += len(chunk)
+        try:
+            async with httpx.AsyncClient(follow_redirects=True, timeout=45) as client:
+                async with client.stream("GET", MODEL_URL) as res:
+                    res.raise_for_status()
+                    with partial.open("wb") as file:
+                        async for chunk in res.aiter_bytes(CHUNK):
+                            if self.received + len(chunk) > self.total:
+                                raise ValueError("Model exceeds expected size")
+                            file.write(chunk)
+                            self.received += len(chunk)
 
-        self.state = "verifying"
-        if not await asyncio.to_thread(self.matches, partial, self.total, MODEL_SHA256):
-            if self.received >= self.total:
+            self.state = "verifying"
+            if not await asyncio.to_thread(self.matches, partial, self.total, MODEL_SHA256):
                 partial.unlink(missing_ok=True)
-            raise ValueError("Incomplete or damaged weights")
-        partial.replace(dest)
+                raise ValueError("Incomplete or damaged weights")
+            partial.replace(dest)
+            self._active_partial = None
+        except BaseException:
+            partial.unlink(missing_ok=True)
+            self._active_partial = None
+            raise
 
     async def install(self) -> None:
         if self.state not in ("waiting", "error"):
             return
         self.error = ""
         self.state = "verifying"
+        # Clean up any leftover partial files from a previous hard-killed download
+        self.cleanup_incomplete()
         try:
             name, tag = BUNDLED_MODEL.split(":")
             manifest = Path("manifests/registry.ollama.ai/library") / name / tag
@@ -111,13 +138,19 @@ class ModelSetup:
                 pending.replace(target)
             self.received = self.total
             self.state = "ready"
+        except asyncio.CancelledError:
+            self.cleanup_incomplete()
+            raise
         except httpx.HTTPError:
+            self.cleanup_incomplete()
             self.error = "Check your internet connection and retry."
             self.state = "error"
         except OSError:
+            self.cleanup_incomplete()
             self.error = "Check free disk space and folder access, then retry."
             self.state = "error"
         except (ValueError, KeyError, TypeError):
+            self.cleanup_incomplete()
             self.error = "Model check failed. Retry or extract the app again."
             self.state = "error"
 

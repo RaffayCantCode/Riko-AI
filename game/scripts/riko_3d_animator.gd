@@ -16,6 +16,12 @@ enum AnimState {
 	HAPPY,
 	CURIOUS,
 	SLEEPY,
+	BROWSE_SHELF,
+	PICK_BOOK,
+	CARRY_WALK,
+	STRETCH,
+	HUM,
+	WRITE,
 }
 
 var current_state: AnimState = AnimState.IDLE
@@ -221,8 +227,8 @@ func _apply_animation(delta: float) -> void:
 
 		AnimState.SLEEP:
 			var slow_breath := sin(_t * 1.35)
-			root_pos = Vector3(0.0, 0.22, 0.0)
-			root_rot = Vector3(-1.42, 0.0, 0.08)
+			root_pos = Vector3(0.0, 0.28, 0.0)
+			root_rot = Vector3(-1.48, 0.0, 0.06)
 			body_pos.y = 0.44 + slow_breath * 0.016
 			l_arm_rot = Vector3(-0.25, 0.0, 0.26)
 			r_arm_rot = Vector3(-0.25, 0.0, -0.26)
@@ -271,6 +277,70 @@ func _apply_animation(delta: float) -> void:
 			head_rot = Vector3(0.18 + maxf(0.0, nod) * 0.14, 0.0, sin(_t * 0.8) * 0.08)
 			l_arm_rot = Vector3(0.05, 0.0, 0.12)
 			r_arm_rot = Vector3(0.05, 0.0, -0.12)
+
+		AnimState.BROWSE_SHELF:
+			# Reaches right hand out and scrolls/scans across the book spines!
+			var scan := sin(_t * 1.65)
+			var shelf_bob := sin(_t * 3.3) * 0.012
+			body_pos.y = 0.46 + shelf_bob
+			body_rot.x = 0.08
+			head_rot = Vector3(-0.14, scan * 0.28, scan * 0.06)
+			l_arm_rot = Vector3(-0.20, 0.0, 0.22)
+			r_arm_rot = Vector3(-1.35 + sin(_t * 3.3) * 0.08, -0.15 + scan * 0.48, -0.12)
+
+		AnimState.PICK_BOOK:
+			# Reaches up to pull a book off the shelf, then holds it
+			var pull := clampf(_t * 1.2, 0.0, 1.0)
+			show_book = pull > 0.45
+			body_pos.y = 0.46 + sin(pull * PI) * 0.04
+			head_rot = Vector3(lerpf(-0.22, 0.12, pull), 0.0, 0.0)
+			l_arm_rot = Vector3(lerpf(-1.65, -0.85, pull), -0.22, 0.16)
+			r_arm_rot = Vector3(lerpf(-1.65, -0.85, pull), 0.22, -0.16)
+
+		AnimState.CARRY_WALK:
+			# Walking across the room while cradling a book
+			show_book = true
+			var step := sin(_t * 10.5)
+			var bounce := absf(sin(_t * 10.5))
+			body_pos.y = 0.46 + bounce * 0.055
+			body_rot.x = 0.08
+			body_rot.z = step * 0.045
+			head_rot.x = 0.06
+			l_leg_rot.x = step * 0.70
+			r_leg_rot.x = -step * 0.70
+			l_arm_rot = Vector3(-0.85, -0.26, 0.14)
+			r_arm_rot = Vector3(-0.85, 0.26, -0.14)
+
+		AnimState.STRETCH:
+			# Big cozy arms-up stretch in the room
+			var arch := sin(clampf(_t * 0.9, 0.0, PI))
+			body_pos.y = 0.46 + arch * 0.06
+			body_rot.x = -arch * 0.14
+			head_rot = Vector3(-arch * 0.22, 0.0, sin(_t * 1.5) * 0.06)
+			l_arm_rot = Vector3(-2.65 * arch, 0.0, 0.35 + arch * 0.25)
+			r_arm_rot = Vector3(-2.65 * arch, 0.0, -0.35 - arch * 0.25)
+			mouth_scale = Vector3(1.1, 0.45 + arch * 0.75, 1.0)
+
+		AnimState.HUM:
+			# Little rhythmic side-to-side sway & head bob
+			var beat := sin(_t * 4.4)
+			var hop := absf(sin(_t * 4.4))
+			body_pos.y = 0.46 + hop * 0.045
+			body_rot.z = beat * 0.11
+			head_rot = Vector3(hop * 0.08, beat * 0.14, -beat * 0.08)
+			l_arm_rot = Vector3(-0.35 + beat * 0.22, 0.0, 0.32 + beat * 0.12)
+			r_arm_rot = Vector3(-0.35 - beat * 0.22, 0.0, -0.32 + beat * 0.12)
+
+		AnimState.WRITE:
+			# Sitting at the desk, leaning in and scribbling/doodling
+			var scribble := sin(_t * 11.0)
+			body_pos.y = 0.34 + sin(_t * 2.0) * 0.008
+			body_rot.x = 0.14
+			l_leg_rot.x = -1.35
+			r_leg_rot.x = -1.35
+			head_rot = Vector3(0.26, sin(_t * 1.4) * 0.08, 0.06)
+			l_arm_rot = Vector3(-0.75, -0.15, 0.15)
+			r_arm_rot = Vector3(-0.92 + scribble * 0.08, 0.18 + scribble * 0.12, -0.12)
 
 	var k := clampf(delta * 12.0, 0.0, 1.0)
 	rig_root.position = rig_root.position.lerp(root_pos, k)
