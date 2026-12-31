@@ -109,24 +109,31 @@ func _try_spawn_brain_silently() -> void:
 				OS.create_process(sys_ollama, PackedStringArray(["serve"]), false)
 
 	# 2. Start bundled standalone brain_server.exe (exported release) OR source .venv pythonw.exe
+	var parent_arg := "--parent-pid=%d" % OS.get_process_id()
 	var bundled_brain := exe_dir.path_join("brain_server.exe")
 	if FileAccess.file_exists(bundled_brain):
-		_managed_brain_pid = OS.create_process(bundled_brain, PackedStringArray(), false)
+		_managed_brain_pid = OS.create_process(bundled_brain, PackedStringArray([parent_arg]), false)
 		return
 
 	var pythonw := repo_root.path_join(".venv/Scripts/pythonw.exe")
 	var python_exe := pythonw if FileAccess.file_exists(pythonw) else repo_root.path_join(".venv/Scripts/python.exe")
 	var script_path := repo_root.path_join("brain/run_silent.py")
 	if FileAccess.file_exists(python_exe) and FileAccess.file_exists(script_path):
-		_managed_brain_pid = OS.create_process(python_exe, PackedStringArray([script_path]), false)
+		_managed_brain_pid = OS.create_process(python_exe, PackedStringArray([script_path, parent_arg]), false)
 
 
 func shutdown_managed_backend() -> void:
 	if _managed_brain_pid > 0:
-		OS.kill(_managed_brain_pid)
+		if OS.get_name() == "Windows":
+			OS.execute("taskkill", PackedStringArray(["/PID", str(_managed_brain_pid), "/T", "/F"]))
+		else:
+			OS.kill(_managed_brain_pid)
 		_managed_brain_pid = -1
 	if _managed_ollama_pid > 0:
-		OS.kill(_managed_ollama_pid)
+		if OS.get_name() == "Windows":
+			OS.execute("taskkill", PackedStringArray(["/PID", str(_managed_ollama_pid), "/T", "/F"]))
+		else:
+			OS.kill(_managed_ollama_pid)
 		_managed_ollama_pid = -1
 
 
