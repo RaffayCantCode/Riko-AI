@@ -195,36 +195,6 @@ func hide_bubble() -> void:
 	)
 
 
-func _split_into_cozy_pages(raw: String) -> Array[String]:
-	var cleaned := raw.strip_edges().replace("\r\n", "\n")
-	if cleaned == "":
-		return ["..."]
-	if cleaned.length() <= MAX_PAGE_CHARS and cleaned.count("\n") <= 1:
-		return [cleaned]
-
-	var out: Array[String] = []
-	var paragraphs := cleaned.split("\n", false)
-	var current := ""
-	for p in paragraphs:
-		var para := p.strip_edges()
-		if para == "":
-			continue
-		var words := para.split(" ", false)
-		for w in words:
-			var candidate := w if current == "" else (current + " " + w)
-			if candidate.length() <= MAX_PAGE_CHARS:
-				current = candidate
-			else:
-				if current != "":
-					out.append(current)
-				current = w
-		if current != "":
-			out.append(current)
-			current = ""
-
-	return out if not out.is_empty() else [cleaned.substr(0, MAX_PAGE_CHARS)]
-
-
 func _lock_box_for_text(sample_text: String) -> void:
 	var font := text_label.get_theme_font("font")
 	var fsize := text_label.get_theme_font_size("font_size")
