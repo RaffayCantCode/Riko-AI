@@ -20,7 +20,12 @@ class OllamaAdapter(LLMAdapter):
         self.base_url = base_url.rstrip("/")
         self.model_name = model_name
         self.timeout = timeout
-        self._client = httpx.AsyncClient(timeout=timeout)
+        # Skip OS proxy lookup and reuse keep-alive sockets for lowest reply latency on Windows
+        self._client = httpx.AsyncClient(
+            timeout=timeout,
+            trust_env=False,
+            limits=httpx.Limits(max_keepalive_connections=4, max_connections=8),
+        )
 
     async def check_health(self) -> Tuple[bool, List[str]]:
         try:
@@ -37,30 +42,25 @@ class OllamaAdapter(LLMAdapter):
         return self.model_name
 
     async def warmup(self) -> None:
-        """Quietly pre-loads the active model so the first reply is fast."""
-        try:
-            active_model = await self.resolve_model()
-            await self._client.post(
-                f"{self.base_url}/api/chat",
-                json={
-                    "model": active_model,
-                    "messages": [],
-                    "keep_alive": "15m",
-                    "options": {"num_ctx": 2048},
-                },
-                timeout=60.0,
-            )
-        except Exception:
-            pass
+        """Check actual CPU/Vulkan load success before allowing the room to open."""
+        response = await self._client.post(
+            f"{self.base_url}/api/chat",
+            json={"model": self.model_name, "messages": [], "stream": False,
+                  "keep_alive": "5m", "options": {"num_ctx": 3072}},
+            timeout=90.0,
+        )
+        response.raise_for_status()
+        if response.json().get("error"):
+            raise RuntimeError("Ollama could not load this model. Check RAM or select another model.")
 
     async def chat(self, messages: List[Dict[str, str]], options: Optional[Dict[str, Any]] = None) -> str:
         active_model = await self.resolve_model()
         default_opts: Dict[str, Any] = {
-            "temperature": 0.80,
-            "top_p": 0.92,
+            "temperature": 0.68,
+            "top_p": 0.88,
             "repeat_penalty": 1.12,
-            "num_predict": 140,
-            "num_ctx": 2048,
+            "num_predict": 120,
+            "num_ctx": 3072,
         }
         if options:
             default_opts.update(options)
@@ -69,7 +69,7 @@ class OllamaAdapter(LLMAdapter):
             "model": active_model,
             "messages": messages,
             "stream": False,
-            "keep_alive": "15m",
+            "keep_alive": "5m",
             "options": default_opts,
         }
         if active_model.startswith("qwen3:"):

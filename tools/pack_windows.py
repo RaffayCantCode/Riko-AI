@@ -11,12 +11,12 @@ from brain.model_setup import MODEL_ASSET, MODEL_SHA256
 
 
 def pack(stage: Path, output: Path) -> None:
-    required = ["Riko.exe", "brain_server.exe", "ollama/ollama.exe", "Notice.txt"]
+    required = ["Riko.exe", "brain/server/brain_server.exe", "brain/ollama/ollama.exe", "brain/Notice.txt"]
     for name in required:
         if not (stage / name).is_file():
             raise FileNotFoundError(name)
 
-    models = stage / "ollama/models"
+    models = stage / "brain/ollama/models"
     manifests = [path for path in (models / "manifests").rglob("*") if path.is_file()]
     if len(manifests) != 1:
         raise ValueError("Expected exactly one bundled model manifest")

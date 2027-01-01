@@ -8,6 +8,7 @@ the instant Riko.exe closes (even under PyInstaller --onefile or force-quit!).
 from pathlib import Path
 import ctypes
 import os
+import shutil
 import socket
 import sys
 import threading
@@ -55,15 +56,52 @@ def _start_parent_watchdog(parent_pid: int) -> None:
         while True:
             time.sleep(1.0)
             if not _pid_alive(parent_pid):
+                try:
+                    from brain.server import model_setup
+                    if model_setup and model_setup.state != "ready":
+                        model_setup.cleanup_incomplete()
+                except Exception:
+                    pass
                 os._exit(0)
 
     t = threading.Thread(target=_watch, daemon=True)
     t.start()
 
 
+def _cleanup_legacy_root_layout() -> None:
+    """When upgrading from v1.0/v1.1 (root brain_server.exe + ollama/) to v1.2+ (brain/),
+    quietly clean up obsolete root-level runtime files so the user's folder stays spotless.
+    Never touches Documents/Riko AI/ or %LOCALAPPDATA%/Riko AI/models.
+    """
+    if not getattr(sys, "frozen", False):
+        return
+    try:
+        exe_path = Path(sys.executable).resolve()
+        if exe_path.parent.name.lower() != "server" or exe_path.parent.parent.name.lower() != "brain":
+            return
+        app_root = exe_path.parent.parent.parent
+        if not (app_root / "Riko.exe").is_file():
+            return
+        # Short delay so any just-exited old helper process releases locks cleanly
+        time.sleep(1.5)
+        legacy_brain = app_root / "brain_server.exe"
+        if legacy_brain.is_file():
+            legacy_brain.unlink(missing_ok=True)
+        legacy_notice = app_root / "Notice.txt"
+        if legacy_notice.is_file() and (app_root / "brain" / "Notice.txt").is_file():
+            legacy_notice.unlink(missing_ok=True)
+        legacy_ollama = app_root / "ollama"
+        if legacy_ollama.is_dir() and (app_root / "brain" / "ollama" / "ollama.exe").is_file():
+            shutil.rmtree(legacy_ollama, ignore_errors=True)
+    except Exception:
+        pass
+
+
 def main() -> None:
     if _port_in_use("127.0.0.1", 8765):
         return
+
+    threading.Thread(target=_cleanup_legacy_root_layout, daemon=True).start()
 
     # Optional --parent-pid=<pid> passed by Riko.exe so we exit automatically when Riko closes
     parent_pid = 0

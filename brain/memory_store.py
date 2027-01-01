@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 import json
+import re
 import sqlite3
 import time
 from typing import Any, Dict, Iterator, List, Optional
@@ -100,6 +101,48 @@ class MemoryStore:
         # Return oldest -> newest
         return [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
 
+    def search_past_conversations(
+        self,
+        query_text: str,
+        skip_recent_count: int = 24,
+        limit: int = 4,
+        recording_safe: bool = False,
+    ) -> List[str]:
+        """Recalls older conversation snippets matching the current topic so Riko doesn't forget earlier chats."""
+        stop = {"what", "that", "this", "with", "from", "have", "about", "just", "like", "know", "your", "they", "them", "when", "were", "been", "really", "think", "yeah", "okay"}
+        tokens = {
+            t for t in re.findall(r"[a-zA-Z0-9']+", query_text.lower())
+            if len(t) >= 3 and t not in stop
+        }
+        if not tokens:
+            return []
+
+        vis_clause = " WHERE visibility != 'private'" if recording_safe else ""
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT id, role, content FROM conversations{vis_clause} ORDER BY id DESC LIMIT 260"
+            ).fetchall()
+
+        older = rows[skip_recent_count:]
+        if not older:
+            return []
+
+        scored = []
+        for r in older:
+            content = str(r["content"])
+            c_tokens = set(re.findall(r"[a-zA-Z0-9']+", content.lower()))
+            hits = len(tokens & c_tokens)
+            if hits >= 1:
+                scored.append((hits, int(r["id"]), str(r["role"]), content))
+
+        scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        out: List[str] = []
+        for _hits, _cid, role, content in scored[:limit]:
+            speaker = "Friend" if role == "user" else "You"
+            snippet = content.strip().replace("\n", " ")[:180]
+            out.append(f"{speaker}: {snippet}")
+        return out
+
     def add_memory(
         self,
         content: str,
@@ -143,12 +186,13 @@ class MemoryStore:
         if not rows:
             return []
 
-        tokens = {t.lower() for t in query_text.split() if len(t) >= 3}
+        tokens = {t for t in re.findall(r"[a-zA-Z0-9']+", query_text.lower()) if len(t) >= 3}
 
         def rank(row: Dict[str, Any]) -> float:
-            content_low = row["content"].lower()
-            overlap = sum(1 for t in tokens if t in content_low)
-            return overlap * 2.5 + float(row["importance"]) * 0.6
+            content_tokens = set(re.findall(r"[a-zA-Z0-9']+", row["content"].lower()))
+            overlap = len(tokens & content_tokens)
+            recency_bonus = 0.35 if (time.time() - float(row["ts"])) < 86400 else 0.0
+            return overlap * 2.8 + float(row["importance"]) * 0.65 + recency_bonus
 
         rows.sort(key=rank, reverse=True)
         return rows[:limit]

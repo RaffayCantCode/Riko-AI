@@ -22,6 +22,7 @@ extends Node2D
 @onready var top_status: MarginContainer = $HUD/TopStatus
 @onready var status_label: Label = $HUD/TopStatus/StatusLabel
 @onready var day_label: Label = $HUD/DayBadge/DayLabel
+@onready var pause_button: Button = $HUD/PauseButton
 @onready var update_pill: PanelContainer = $HUD/UpdatePill
 @onready var update_label: Label = $HUD/UpdatePill/HBox/UpdateLabel
 @onready var update_restart_btn: Button = $HUD/UpdatePill/HBox/RestartButton
@@ -34,13 +35,62 @@ extends Node2D
 
 var _flicker_t: float = 0.0
 var _brain_status_text: String = "Brain: Waking up..."
+var _status_toast_text: String = ""
+var _status_toast_timer: float = 0.0
 var _riko_state_text: String = "Chilling"
 var _companion_name: String = "Riko"
 var _day_number: int = 1
 var _setup_status := ""
 var _setup_retry := false
 var _brain_online: bool = false
+var _ollama_connected: bool = false
 var _update_dismissed: bool = false
+
+const FUNNY_BRAIN_STATES := {
+	Riko3DAnimator.AnimState.IDLE: "Dozing off",
+	Riko3DAnimator.AnimState.WALK: "Wandering thoughts",
+	Riko3DAnimator.AnimState.SIT: "Vibe check",
+	Riko3DAnimator.AnimState.READ: "Absorbing lore",
+	Riko3DAnimator.AnimState.SLEEP: "Dreaming in 8-bit",
+	Riko3DAnimator.AnimState.TALK: "Yapping happily",
+	Riko3DAnimator.AnimState.THINK: "Thinking deep...",
+	Riko3DAnimator.AnimState.HAPPY: "Full of sparkles",
+	Riko3DAnimator.AnimState.CURIOUS: "Brain cells firing",
+	Riko3DAnimator.AnimState.SLEEPY: "Low battery mode",
+	Riko3DAnimator.AnimState.BROWSE_SHELF: "Judging book covers",
+	Riko3DAnimator.AnimState.PICK_BOOK: "Found a good one",
+	Riko3DAnimator.AnimState.CARRY_WALK: "Precious cargo",
+	Riko3DAnimator.AnimState.STRETCH: "Rebooting spine",
+	Riko3DAnimator.AnimState.HUM: "Elevator music",
+	Riko3DAnimator.AnimState.WRITE: "Doodling genius",
+	Riko3DAnimator.AnimState.HELD: "Aaaah! Gravity?!",
+	Riko3DAnimator.AnimState.THROWN: "Wheeeeee!!",
+	Riko3DAnimator.AnimState.DIZZY: "Seeing pixel stars",
+	Riko3DAnimator.AnimState.CARRY_BOX: "Special delivery!",
+	Riko3DAnimator.AnimState.SAD: "In his feelings",
+	Riko3DAnimator.AnimState.GRUMPY: "Slightly sulking",
+	Riko3DAnimator.AnimState.WAVE: "Waving hello",
+	Riko3DAnimator.AnimState.CHUCKLE: "Giggling to himself",
+	Riko3DAnimator.AnimState.NOD_LISTEN: "Nodding along",
+	Riko3DAnimator.AnimState.LOOK_AROUND: "Scanning the room",
+	Riko3DAnimator.AnimState.SHY_FIDGET: "Being a bit bashful",
+	Riko3DAnimator.AnimState.DAYDREAM: "Lost in daydreams",
+}
+
+# Book hover card, clickable bookshelf library button, doorstep parcel/stack prop, & playful grab/throw state
+const BookHoverCardScript = preload("res://scripts/book_hover_card.gd")
+var _book_hover_card: PanelContainer
+var _library_popup: PanelContainer
+var _library_count_label: Label
+var _door_parcel: Node2D
+var _door_parcel_is_stack: bool = false
+var _delivery_queue: Array[Dictionary] = []
+var _delivery_settle_timer: float = 0.0
+var _delivery_max_wait: float = 0.0
+var _window_focused: bool = true
+var _is_grabbing_riko: bool = false
+var _grab_prev_activity: String = ""
+var _interact_react_cooldown: float = 0.0
 
 # Dialogue & flying-bubble synchronization state
 var _bubble_in_flight: bool = false
@@ -70,16 +120,32 @@ const ROOM_CENTER := Vector2(240.0, 128.0)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		Engine.max_fps = 10
+		_window_focused = false
+		Engine.max_fps = 8
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_window_focused = true
 		Engine.max_fps = 30
+		# Give the user a cozy breathing beat after closing File Explorer so they actually watch the delivery!
+		if not _delivery_queue.is_empty():
+			_delivery_settle_timer = maxf(_delivery_settle_timer, 2.2)
+			_delivery_max_wait = maxf(_delivery_max_wait, 3.2)
+
+
+func _is_quiet_book_imports() -> bool:
+	if has_node("Launcher") and $Launcher.has_method("is_quiet_book_imports"):
+		return bool($Launcher.is_quiet_book_imports())
+	return false
 
 
 func _ready() -> void:
 	riko.state_changed.connect(_on_riko_state_changed)
+	riko.physical_landed.connect(_on_riko_physical_landed)
+	riko.physical_recovered.connect(_on_riko_physical_recovered)
 	day_night.phase_changed.connect(func(_p, _i): _update_day_badge())
 	autonomy.setup(riko)
 	autonomy.needs_updated.connect(func(n): brain.save_state({"needs": n, "time_of_day": day_night.time_of_day}))
+	autonomy.delivery_parcel_on_porch.connect(_set_door_parcel_visible)
+	autonomy.delivery_unboxed.connect(_on_delivery_unboxed)
 
 	brain.health_updated.connect(_on_brain_health)
 	brain.setup_changed.connect(_on_setup_changed)
@@ -89,19 +155,46 @@ func _ready() -> void:
 	brain.book_ingested.connect(_on_book_ingested)
 	brain.book_ingest_failed.connect(_on_book_ingest_failed)
 	brain.books_updated.connect(_on_books_updated)
+	brain.book_deliveries_arrived.connect(_on_book_deliveries_arrived)
+	brain.book_indexing_updated.connect(_on_book_indexing_updated)
+	brain.spontaneous_reaction.connect(_on_spontaneous_reaction)
 	brain.reading_progressed.connect(_on_reading_progressed)
 	brain.update_status_changed.connect(_on_update_status_changed)
 	brain.update_apply_started.connect(func(): get_tree().quit())
 
+	# Rich parchment hover card for inspecting any book spine on the bookshelf
+	_book_hover_card = BookHoverCardScript.new()
+	_book_hover_card.set_base_url(brain.base_url)
+	$HUD.add_child(_book_hover_card)
+	_build_library_popup()
+
+	# Cozy wrapped delivery parcel by the front doorway (visible when doorbell rings!)
+	_door_parcel = Node2D.new()
+	_door_parcel.position = Vector2(238, 198)
+	_door_parcel.visible = false
+	_door_parcel.draw.connect(_draw_door_parcel)
+	$WorldYSort.add_child(_door_parcel)
+
 	update_restart_btn.pressed.connect(func():
 		update_restart_btn.disabled = true
-		update_label.text = "Restarting..."
-		brain.apply_update()
+		update_label.text = "Saving & restarting..."
+		brain.save_state({
+			"room_saved": true,
+			"needs": autonomy.get_needs_dict(),
+			"time_of_day": day_night.time_of_day,
+			"room_position": [riko.position.x, riko.position.y],
+		})
+		get_tree().create_timer(0.25).timeout.connect(func(): brain.apply_update())
 	)
 	update_dismiss_btn.pressed.connect(func():
 		_update_dismissed = true
 		update_pill.visible = false
 	)
+	if is_instance_valid(pause_button):
+		pause_button.pressed.connect(func():
+			if has_node("Launcher"):
+				$Launcher.open_pause()
+		)
 
 	bubble_fx.bubble_arrived.connect(_on_message_bubble_arrived)
 	get_window().files_dropped.connect(_on_files_dropped)
@@ -272,9 +365,64 @@ func _process(delta: float) -> void:
 			brain.check_health()
 
 	_book_sync_timer += delta
-	if _book_sync_timer >= 5.0:
+	if _book_sync_timer >= 4.0:
 		_book_sync_timer = 0.0
 		brain.fetch_books(_private_safe_mode)
+
+	if _interact_react_cooldown > 0.0:
+		_interact_react_cooldown = maxf(0.0, _interact_react_cooldown - delta)
+
+	# Process queued book deliveries cleanly as either 1 book OR 1 combined stack (never rings repeatedly!)
+	# Waits until the window is back in focus + gives a natural breathing pause so you actually see Riko's reaction.
+	if not _delivery_queue.is_empty():
+		if _is_quiet_book_imports():
+			_delivery_queue.clear()
+			_delivery_settle_timer = 0.0
+			_delivery_max_wait = 0.0
+			brain.fetch_books(_private_safe_mode)
+		elif _window_focused:
+			if _delivery_settle_timer > 0.0:
+				_delivery_settle_timer = maxf(0.0, _delivery_settle_timer - delta)
+			if _delivery_max_wait > 0.0:
+				_delivery_max_wait = maxf(0.0, _delivery_max_wait - delta)
+			var settled := (_delivery_settle_timer <= 0.0 or _delivery_max_wait <= 0.0)
+			if settled and not autonomy.is_in_delivery() and not brain.is_busy and not _is_typing_reply and not _bubble_in_flight and not riko.is_physically_interacting():
+				var batch: Array[Dictionary] = _delivery_queue.duplicate()
+				_delivery_queue.clear()
+				_delivery_settle_timer = 0.0
+				_delivery_max_wait = 0.0
+				var is_stack := batch.size() > 1
+				chirp.play_doorbell()
+				if is_stack:
+					_show_status_toast("Ding-dong! A stack of books arrived at the door!", 4.5)
+				else:
+					_show_status_toast("Ding-dong! A package arrived at the door...", 4.0)
+				autonomy.start_book_delivery(batch[0], bookshelf_visual.has_reading_books(), is_stack)
+
+	# Live hover detection: Riko grab outline + individual book spine hover card!
+	var screen_mouse := get_viewport().get_mouse_position()
+	var world_mouse := get_global_mouse_position()
+	var over_pill := whisper_pill.visible and whisper_pill.get_global_rect().has_point(screen_mouse)
+	var over_library_popup := is_instance_valid(_library_popup) and _library_popup.visible and _library_popup.get_global_rect().has_point(screen_mouse)
+
+	if _is_grabbing_riko:
+		riko.update_grab(world_mouse, delta)
+		_book_hover_card.hide_card()
+	elif not over_pill and not over_library_popup and not _recording_mode:
+		var over_riko := riko.is_point_on_riko(world_mouse) and not brain.is_busy and not _bubble_in_flight
+		riko.set_hovered(over_riko)
+		if over_riko:
+			_book_hover_card.hide_card()
+		else:
+			var hovered_book := bookshelf_visual.update_hover(world_mouse)
+			if not hovered_book.is_empty() and not (is_instance_valid(_library_popup) and _library_popup.visible):
+				_book_hover_card.show_book(hovered_book, screen_mouse, get_viewport_rect().size)
+			else:
+				_book_hover_card.hide_card()
+	else:
+		riko.set_hovered(false)
+		bookshelf_visual.update_hover(Vector2(-9999, -9999))
+		_book_hover_card.hide_card()
 
 	# Real gradual reading: whenever Riko is actively sitting/standing and reading,
 	# advance his progress through an unread/in-progress book on his shelf!
@@ -285,6 +433,13 @@ func _process(delta: float) -> void:
 			brain.send_read_tick()
 	else:
 		_read_tick_timer = 0.0
+
+	# Temporary status toast countdown (e.g. bookshelf updates)
+	if _status_toast_timer > 0.0:
+		_status_toast_timer -= delta
+		if _status_toast_timer <= 0.0:
+			_status_toast_text = ""
+			_update_status_bar()
 
 	# Letter-by-letter reveal via visible_characters (zero box resizing or shaking!)
 	if _is_typing_reply:
@@ -299,7 +454,7 @@ func _process(delta: float) -> void:
 
 		if _shown_chars >= _full_reply.length():
 			_is_typing_reply = false
-			_post_chat_timer = maxf(5.5, _full_reply.length() / 15.0)
+			_post_chat_timer = _calc_page_wait_time()
 	elif _post_chat_timer > 0.0 and not brain.is_busy and not _bubble_in_flight:
 		_post_chat_timer -= delta
 		if _post_chat_timer <= 0.0:
@@ -313,8 +468,9 @@ func _process(delta: float) -> void:
 					chirp.play_notice_chirp()
 			else:
 				speech_bubble.hide_bubble()
-				riko.finish_conversation()
-				autonomy.resume_from_chat()
+				if not autonomy.is_in_delivery() and not riko.is_physically_interacting():
+					riko.finish_conversation()
+					autonomy.resume_from_chat()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -334,6 +490,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			day_night.advance_phase_preview()
 			return
 		elif event.keycode == KEY_ESCAPE:
+			_hide_library_popup()
 			if chat_input.has_focus():
 				chat_input.release_focus()
 			if not brain.is_busy and not _is_typing_reply and not _bubble_in_flight:
@@ -349,17 +506,36 @@ func _unhandled_input(event: InputEvent) -> void:
 			chat_input.caret_column = chat_input.text.length()
 			return
 
-	# Clicking while Riko is mid-sentence finishes revealing text cleanly
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	# Mouse press/release: playful pick-up/carry/throw on Riko OR click-to-advance dialogue
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		var screen_mouse := get_viewport().get_mouse_position()
-		if whisper_pill.get_global_rect().has_point(screen_mouse):
+		var world_mouse := get_global_mouse_position()
+
+		if not event.pressed:
+			if _is_grabbing_riko:
+				_is_grabbing_riko = false
+				var kind := riko.release_grab(autonomy.find_nearest_valid_floor_pos)
+				if kind == "thrown":
+					chirp.play_throw_whoosh()
 			return
+
+		if whisper_pill.get_global_rect().has_point(screen_mouse):
+			_hide_library_popup()
+			return
+		if is_instance_valid(pause_button) and pause_button.visible and pause_button.get_global_rect().has_point(screen_mouse):
+			_hide_library_popup()
+			return
+		if is_instance_valid(_library_popup) and _library_popup.visible and _library_popup.get_global_rect().has_point(screen_mouse):
+			return
+
 		if _is_typing_reply:
+			_hide_library_popup()
 			_shown_chars = _full_reply.length()
 			speech_bubble.set_revealed_chars(-1)
 			_is_typing_reply = false
-			_post_chat_timer = maxf(5.5, _full_reply.length() / 15.0)
+			_post_chat_timer = _calc_page_wait_time()
 		elif speech_bubble.visible and speech_bubble.has_more_pages():
+			_hide_library_popup()
 			var next_page := speech_bubble.advance_page()
 			if next_page != "":
 				_full_reply = next_page
@@ -368,14 +544,30 @@ func _unhandled_input(event: InputEvent) -> void:
 				_is_typing_reply = true
 				_post_chat_timer = 0.0
 				chirp.play_notice_chirp()
+		elif not brain.is_busy and not _bubble_in_flight and riko.is_point_on_riko(world_mouse):
+			# Pick up Riko! Interrupts activity & starts playful carry/throw physics
+			_hide_library_popup()
+			if chat_input.has_focus():
+				chat_input.release_focus()
+			_grab_prev_activity = autonomy.current_activity_label
+			var was_dizzy := riko.begin_grab(world_mouse)
+			_is_grabbing_riko = true
+			autonomy.pause_for_grab()
+			chirp.play_pickup_squeak()
+			_update_status_bar()
+			# Occasionally trigger a personality-driven pickup reaction (cooldown-gated)
+			if _interact_react_cooldown <= 0.0 and randf() < 0.55:
+				_interact_react_cooldown = 16.0
+				brain.request_interact_reaction("picked_up", _grab_prev_activity, autonomy.energy, was_dizzy)
+		elif bookshelf_visual.is_mouse_over_shelf(world_mouse) and not _recording_mode:
+			if chat_input.has_focus():
+				chat_input.release_focus()
+			_toggle_library_popup(screen_mouse)
 		elif chat_input.has_focus():
+			_hide_library_popup()
 			chat_input.release_focus()
 		else:
-			# Clicking the bookshelf gives a quick peek at what books Riko has & his reading progress
-			var world_mouse := get_global_mouse_position()
-			if Rect2(Vector2(316, 56), Vector2(44, 58)).has_point(world_mouse):
-				_brain_status_text = bookshelf_visual.get_tooltip_summary()
-				_update_status_bar()
+			_hide_library_popup()
 
 
 func _on_chat_submitted(raw_text: String) -> void:
@@ -409,6 +601,7 @@ func _on_chat_submitted(raw_text: String) -> void:
 	var launch_pos := pill_rect.position + Vector2(pill_rect.size.x * 0.5, 4.0)
 	bubble_fx.launch_message_bubble(msg, launch_pos, _get_riko_head_screen_pos)
 	brain.send_message(msg, prev_activity, room_ctx, _private_safe_mode)
+	_update_status_bar()
 
 
 func _on_message_bubble_arrived() -> void:
@@ -455,31 +648,246 @@ func _on_state_loaded(state: Dictionary, day_info: Dictionary) -> void:
 
 
 func _on_files_dropped(files: PackedStringArray) -> void:
+	if get_tree().paused:
+		return
 	if files.is_empty():
 		return
-	var path := files[0]
-	var filename := path.get_file()
-	# Places the new book onto Riko's bookshelf as UNREAD (he'll check it out on his own!)
+	_hide_library_popup()
 	chirp.play_send_whoosh()
-	_brain_status_text = "Placed '%s' on Riko's bookshelf..." % filename
-	_update_status_bar()
-	brain.ingest_book(path, false)
+	if files.size() == 1:
+		var filename := files[0].get_file()
+		_show_status_toast("Adding '%s' to Riko's library..." % filename, 4.0)
+	else:
+		_show_status_toast("Adding a stack of %d books to Riko's library..." % files.size(), 4.5)
+	for path in files:
+		brain.ingest_book(path, false)
+
+
+func _build_library_popup() -> void:
+	## Cute compact wooden popup button when clicking Riko's bookshelf -> opens Documents/Riko AI/books directly!
+	_library_popup = PanelContainer.new()
+	_library_popup.visible = false
+	_library_popup.z_index = 25
+	var panel_sb := StyleBoxFlat.new()
+	panel_sb.bg_color = Color("#ffe7ae")
+	panel_sb.border_color = Color("#64333a")
+	panel_sb.set_border_width_all(3)
+	panel_sb.border_width_bottom = 6
+	panel_sb.set_corner_radius_all(10)
+	panel_sb.anti_aliasing = false
+	panel_sb.content_margin_left = 10
+	panel_sb.content_margin_right = 10
+	panel_sb.content_margin_top = 8
+	panel_sb.content_margin_bottom = 8
+	_library_popup.add_theme_stylebox_override("panel", panel_sb)
+	$HUD.add_child(_library_popup)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 5)
+	_library_popup.add_child(vbox)
+
+	var open_btn := Button.new()
+	open_btn.text = "📚  Open Library Folder"
+	open_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	open_btn.add_theme_font_size_override("font_size", 14)
+	for key in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+		open_btn.add_theme_color_override(key, Color("#582f32"))
+	for k in ["normal", "hover", "pressed"]:
+		var btn_sb := StyleBoxFlat.new()
+		btn_sb.bg_color = Color("#ffe9ae") if k == "hover" else (Color("#e79c58") if k == "pressed" else Color("#f6c57c"))
+		btn_sb.border_color = Color("#68303a")
+		btn_sb.set_border_width_all(2)
+		btn_sb.border_width_bottom = 4 if k != "pressed" else 2
+		btn_sb.set_corner_radius_all(7)
+		btn_sb.anti_aliasing = false
+		btn_sb.content_margin_left = 10
+		btn_sb.content_margin_right = 10
+		btn_sb.content_margin_top = 5
+		btn_sb.content_margin_bottom = 5
+		open_btn.add_theme_stylebox_override(k, btn_sb)
+	open_btn.pressed.connect(_open_books_folder)
+	vbox.add_child(open_btn)
+
+	_library_count_label = Label.new()
+	_library_count_label.text = "Drop PDF, DOCX, TXT, MD or manga inside"
+	_library_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_library_count_label.add_theme_font_size_override("font_size", 11)
+	_library_count_label.add_theme_color_override("font_color", Color("#7b483f"))
+	vbox.add_child(_library_count_label)
+
+
+func _toggle_library_popup(screen_pos: Vector2) -> void:
+	if not is_instance_valid(_library_popup):
+		return
+	if _library_popup.visible:
+		_hide_library_popup()
+		return
+	_book_hover_card.hide_card()
+	var cnt := bookshelf_visual.get_book_count()
+	if cnt <= 0:
+		_library_count_label.text = "Empty shelf · drop books into folder"
+	elif cnt == 1:
+		_library_count_label.text = "1 book on shelf · drop more in folder"
+	else:
+		_library_count_label.text = "%d books on shelf · drop more in folder" % cnt
+	_library_popup.visible = true
+	_library_popup.reset_size()
+	var vp := get_viewport_rect().size
+	var pop_sz := _library_popup.get_combined_minimum_size()
+	var px := clampf(screen_pos.x - pop_sz.x * 0.5, 16.0, vp.x - pop_sz.x - 16.0)
+	var py := clampf(screen_pos.y + 16.0, 56.0, vp.y - pop_sz.y - 84.0)
+	_library_popup.position = Vector2(px, py)
+
+
+func _hide_library_popup() -> void:
+	if is_instance_valid(_library_popup):
+		_library_popup.visible = false
+
+
+func _open_books_folder() -> void:
+	_hide_library_popup()
+	var target_dir := brain.books_dir
+	if target_dir == "":
+		target_dir = OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS).path_join("Riko AI").path_join("books")
+	if not DirAccess.dir_exists_absolute(target_dir):
+		DirAccess.make_dir_recursive_absolute(target_dir)
+	chirp.play_notice_chirp()
+	OS.shell_open(target_dir)
+	_show_status_toast("Opened Riko's Books folder — drop books inside!", 4.5)
 
 
 func _on_book_ingested(title: String, _chunks: int) -> void:
-	_brain_status_text = "New book on shelf: '%s' (unread)" % title
-	_update_status_bar()
+	_show_status_toast("New book on shelf: '%s' (unread)" % title, 5.0)
 	brain.fetch_books(_private_safe_mode)
 
 
 func _on_book_ingest_failed(reason: String) -> void:
-	_brain_status_text = "Shelf error: %s" % reason
-	_update_status_bar()
+	_show_status_toast("Shelf error: %s" % reason, 5.0)
 
 
 func _on_books_updated(books: Array) -> void:
 	bookshelf_visual.set_books(books)
 	autonomy.has_unread_books = bookshelf_visual.has_unfinished_books()
+	autonomy.set_second_bookshelf_active(bookshelf_visual.has_second_shelf())
+
+
+func _on_book_deliveries_arrived(deliveries: Array) -> void:
+	if deliveries.is_empty():
+		return
+	if _is_quiet_book_imports():
+		# Quiet import mode: skip all doorbell/delivery sequences and put books straight onto the shelf!
+		brain.fetch_books(_private_safe_mode)
+		if deliveries.size() == 1:
+			var t := str(deliveries[0].get("title", "New book")) if deliveries[0] is Dictionary else "New book"
+			_show_status_toast("Shelved '%s' quietly." % t, 3.5)
+		else:
+			_show_status_toast("Shelved new books quietly.", 3.5)
+		return
+	if autonomy.is_in_delivery():
+		# Already answering the door for this drop — coalesce into a stack silently instead of ringing again!
+		autonomy.absorb_into_active_delivery()
+		brain.fetch_books(_private_safe_mode)
+		return
+	for item in deliveries:
+		if item is Dictionary:
+			_delivery_queue.append(item)
+	if not _delivery_queue.is_empty():
+		# Comfortable breathing pause so the user has time to close File Explorer and see Riko react!
+		_delivery_settle_timer = 3.0
+		if _delivery_max_wait <= 0.0:
+			_delivery_max_wait = 6.0
+
+
+func _on_book_indexing_updated(jobs: Array, _capabilities: Dictionary) -> void:
+	if jobs.is_empty():
+		return
+	var first = jobs[0]
+	if first is Dictionary:
+		var st := str(first.get("status", ""))
+		var title := str(first.get("title", "book"))
+		var pct := int(first.get("progress", 0))
+		if st == "indexing":
+			_show_status_toast("Indexing '%s' (%d%%)..." % [title, pct], 3.0)
+		elif st == "waiting_copy":
+			_show_status_toast("Waiting for '%s' to finish copying..." % title, 2.5)
+		elif st == "error":
+			_show_status_toast("Couldn't read '%s': %s" % [title, str(first.get("error", ""))], 5.5)
+
+
+func _set_door_parcel_visible(show_parcel: bool, is_stack: bool = false) -> void:
+	_door_parcel_is_stack = is_stack
+	if is_instance_valid(_door_parcel):
+		_door_parcel.visible = show_parcel
+		if show_parcel:
+			_door_parcel.queue_redraw()
+
+
+func _draw_door_parcel() -> void:
+	# Cute pixel book stack OR wrapped cardboard parcel waiting by Riko's front doorway!
+	_door_parcel.draw_rect(Rect2(-8, -5, 16, 11), Color(0.10, 0.06, 0.05, 0.35))
+	if _door_parcel_is_stack:
+		var stack_cols := [
+			Color("#5c94bd"),
+			Color("#e3ad4b"),
+			Color("#6ea872"),
+			Color("#d95b52"),
+			Color("#a86eb5"),
+		]
+		var sy := -17.0
+		for i in range(stack_cols.size()):
+			var ox := -1.0 if (i % 2 == 1) else 0.0
+			var by_i := sy + float(i) * 3.0
+			_door_parcel.draw_rect(Rect2(-7.0 + ox, by_i, 14, 4), Color("#2b1e1c"))
+			_door_parcel.draw_rect(Rect2(-6.0 + ox, by_i + 1, 12, 2), stack_cols[i])
+			_door_parcel.draw_rect(Rect2(3.0 + ox, by_i + 1, 3, 2), Color("#f6eedc"))
+		_door_parcel.draw_rect(Rect2(-1.0, sy, 2, 16), Color("#f3d28c"))
+	else:
+		_door_parcel.draw_rect(Rect2(-7, -10, 14, 10), Color("#472a28"))
+		_door_parcel.draw_rect(Rect2(-6, -9, 12, 8), Color("#d98b52"))
+		_door_parcel.draw_rect(Rect2(-6, -8, 12, 2), Color("#f6c978"))
+		_door_parcel.draw_rect(Rect2(-1, -9, 2, 8), Color("#e35f4d"))
+
+
+func _on_delivery_unboxed(book_info: Dictionary, already_reading: bool, is_stack: bool = false) -> void:
+	chirp.play_package_open()
+	var title := str(book_info.get("title", "a new book"))
+	var dtype := str(book_info.get("doc_type", "book"))
+	var fmt := str(book_info.get("file_format", "pdf"))
+	if is_stack:
+		_show_status_toast("Riko shelved his new stack of books!", 4.5)
+	else:
+		_show_status_toast("Riko unboxed '%s'!" % title, 4.5)
+	brain.fetch_books(_private_safe_mode)
+	brain.request_book_reaction(title, dtype, fmt, already_reading, is_stack)
+
+
+func _on_spontaneous_reaction(reply: String, emotion: String) -> void:
+	# Show Riko's natural AI-generated delivery or pickup/throw reaction cleanly without hijacking chat
+	if brain.is_busy or _bubble_in_flight or _is_typing_reply or reply.strip_edges() == "":
+		return
+	_active_emotion = emotion
+	var first_page := speech_bubble.prepare_pages(reply)
+	_full_reply = first_page
+	_shown_chars = 0
+	_char_timer = 0.0
+	_char_interval = 0.016
+	speech_bubble.begin_reply(first_page)
+	speech_bubble.update_anchor(_get_riko_head_screen_pos(), get_viewport_rect().size, 0.016)
+	_is_typing_reply = true
+
+
+func _on_riko_physical_landed(interaction_kind: String, was_dizzy: bool) -> void:
+	chirp.play_soft_land()
+	if interaction_kind == "thrown":
+		get_tree().create_timer(0.18).timeout.connect(func(): chirp.play_dizzy_wobble())
+	if _interact_react_cooldown <= 0.0 and (interaction_kind == "thrown" or randf() < 0.45):
+		_interact_react_cooldown = 16.0
+		brain.request_interact_reaction(interaction_kind, _grab_prev_activity, autonomy.energy, was_dizzy)
+
+
+func _on_riko_physical_recovered() -> void:
+	autonomy.resume_from_grab()
+	_update_status_bar()
 
 
 func _on_reading_progressed(book: Dictionary) -> void:
@@ -487,19 +895,15 @@ func _on_reading_progressed(book: Dictionary) -> void:
 	var title := str(book.get("title", "a book"))
 	var pct := int(book.get("progress_pct", 0))
 	if bool(book.get("just_finished", false)):
-		_brain_status_text = "Riko finished '%s'!" % title
-		_update_status_bar()
+		_show_status_toast("Riko finished '%s'!" % title, 5.5)
 	elif pct > 0:
-		_brain_status_text = "Riko is reading '%s' (%d%%)" % [title, pct]
-		_update_status_bar()
+		_show_status_toast("Riko is reading '%s' (%d%%)" % [title, pct], 4.0)
 
 
-func _on_brain_reply(reply: String, emotion: String, model_name: String) -> void:
+func _on_brain_reply(reply: String, emotion: String, _model_name: String) -> void:
 	chat_input.editable = true
 	send_button.disabled = false
-	if model_name != "":
-		_brain_status_text = "Brain: %s" % model_name
-		_update_status_bar()
+	_update_status_bar()
 
 	if _bubble_in_flight:
 		_has_queued_reply = true
@@ -516,8 +920,7 @@ func _on_brain_error(reason: String) -> void:
 	_has_queued_reply = false
 	speech_bubble.hide_bubble()
 	_is_typing_reply = false
-	_brain_status_text = "Brain Error: %s" % reason
-	_update_status_bar()
+	_show_status_toast("Brain hiccup: %s" % reason, 6.0)
 	riko.finish_conversation()
 	autonomy.resume_from_chat()
 
@@ -544,9 +947,10 @@ func _on_setup_changed(info: Dictionary) -> void:
 	send_button.text = "Retry" if _setup_retry else "↗"
 
 
-func _on_brain_health(online: bool, ollama_connected: bool, model_name: String, day_number: int, comp_name: String) -> void:
+func _on_brain_health(online: bool, ollama_connected: bool, _model_name: String, day_number: int, comp_name: String) -> void:
 	var just_came_online := online and not _brain_online
 	_brain_online = online
+	_ollama_connected = ollama_connected
 	if comp_name != "" and comp_name != _companion_name:
 		_companion_name = comp_name
 		get_window().title = "%s - My Little AI Companion" % _companion_name
@@ -556,17 +960,39 @@ func _on_brain_health(online: bool, ollama_connected: bool, model_name: String, 
 		_update_day_badge()
 	if _setup_status != "":
 		chat_input.placeholder_text = _setup_status
-		_brain_status_text = "First launch: " + _setup_status
-	elif not online:
-		_brain_status_text = "Brain: Waking up..."
-	elif not ollama_connected:
-		_brain_status_text = "Brain: Waiting for Ollama"
-	else:
-		_brain_status_text = "Brain: %s" % model_name
 	_update_status_bar()
-	if just_came_online:
+	if just_came_online and (not has_node("Launcher") or not get_tree().paused):
 		brain.load_state()
 		brain.fetch_books(_private_safe_mode)
+
+
+func _calc_page_wait_time() -> float:
+	## Natural reading beat between pages (no awkward 6-9s silence!), comfortable linger on the final page.
+	if speech_bubble.has_more_pages():
+		return clampf(float(_full_reply.length()) / 52.0, 1.25, 2.35)
+	return clampf(float(_full_reply.length()) / 24.0, 4.0, 6.2)
+
+
+func _show_status_toast(text: String, duration: float = 4.5) -> void:
+	_status_toast_text = text
+	_status_toast_timer = duration
+	_update_status_bar()
+
+
+func _get_funny_brain_status() -> String:
+	if _status_toast_text != "":
+		return _status_toast_text
+	if _setup_status != "":
+		return "First launch: " + _setup_status
+	if not _brain_online:
+		return "Waking up..."
+	if not _ollama_connected:
+		return "Rubbing sleepy eyes..."
+	if brain.is_busy:
+		return "Thinking deep..."
+	if riko != null and riko.animator_3d != null:
+		return FUNNY_BRAIN_STATES.get(riko.animator_3d.current_state, "Running on vibes")
+	return "Running on vibes"
 
 
 func _update_day_badge() -> void:
@@ -601,6 +1027,8 @@ func _on_riko_state_changed(state_name: String) -> void:
 func _toggle_recording_mode() -> void:
 	_recording_mode = not _recording_mode
 	top_status.visible = not _recording_mode
+	if is_instance_valid(pause_button):
+		pause_button.visible = not _recording_mode
 	if _recording_mode:
 		_private_safe_mode = true
 		if _camera_zoom_idx == 0:
@@ -617,4 +1045,5 @@ func _update_status_bar() -> void:
 	var rec_flags := ""
 	if _private_safe_mode:
 		rec_flags += "   |   [Safe Mode ON]"
+	_brain_status_text = _get_funny_brain_status()
 	status_label.text = "%s: %s   |   %s%s   |   F2: Record  F3: Zoom  F4: Safe  F5: Time" % [_companion_name, _riko_state_text, _brain_status_text, rec_flags]

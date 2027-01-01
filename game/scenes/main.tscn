@@ -1,5 +1,6 @@
 [gd_scene load_steps=34 format=3]
 
+[ext_resource type="Script" path="res://launcher/menu.gd" id="200_menu"]
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://scenes/riko/riko.tscn" id="2_riko"]
 [ext_resource type="Texture2D" path="res://assets/sprites/room_backdrop.png" id="3_room"]
@@ -298,9 +299,9 @@ text = "Riko: Chilling"
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -196.0
+offset_left = -242.0
 offset_top = 12.0
-offset_right = -18.0
+offset_right = -62.0
 offset_bottom = 46.0
 grow_horizontal = 0
 theme_override_styles/panel = SubResource("StyleBox_day_badge")
@@ -312,6 +313,25 @@ theme_override_font_sizes/font_size = 14
 text = "☀  Day 1 · Daytime"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="PauseButton" type="Button" parent="HUD"]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -54.0
+offset_top = 12.0
+offset_right = -18.0
+offset_bottom = 46.0
+grow_horizontal = 0
+tooltip_text = "Pause / Main Menu (Esc)"
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.97, 0.91, 0.78, 1)
+theme_override_colors/font_hover_color = Color(1, 0.96, 0.84, 1)
+theme_override_font_sizes/font_size = 13
+theme_override_styles/normal = SubResource("StyleBox_day_badge")
+theme_override_styles/hover = SubResource("StyleBox_day_badge")
+theme_override_styles/pressed = SubResource("StyleBox_day_badge")
+text = "❚❚"
 
 [node name="UpdatePill" type="PanelContainer" parent="HUD"]
 visible = false
@@ -444,3 +464,9 @@ theme_override_styles/normal = SubResource("StyleBox_send_normal")
 theme_override_styles/hover = SubResource("StyleBox_send_hover")
 theme_override_styles/pressed = SubResource("StyleBox_send_hover")
 text = "↗"
+
+
+[node name="Launcher" type="CanvasLayer" parent="."]
+layer = 90
+process_mode = 3
+script = ExtResource("200_menu")

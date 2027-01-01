@@ -290,18 +290,19 @@ def make_desk():
 
 
 def make_chair():
-    """20x24 wooden desk chair."""
+    """20x24 wooden desk chair facing the desk (backrest on the room side so it wraps behind Riko's back)."""
     w, h = 20, 24
     img = new_img(w, h)
     d = ImageDraw.Draw(img)
     rect(d, 3, h - 4, w - 4, h - 1, SHADOW)
-    # Backrest
-    rect(d, 3, 2, w - 4, 11, WOOD_DARK, OUTLINE)
-    rect(d, 5, 4, w - 6, 9, WOOD_MID)
-    # Seat cushion
-    rect(d, 3, 11, w - 4, 18, WOOD_LIGHT, OUTLINE)
-    rect(d, 5, 12, w - 6, 16, SAGE_MID)
-    # Legs
+    # Seat cushion tucked toward the desk (north side)
+    rect(d, 3, 5, w - 4, 11, WOOD_LIGHT, OUTLINE)
+    rect(d, 5, 6, w - 6, 10, SAGE_MID)
+    # Wooden backrest on the south/room side (behind Riko's back when seated!)
+    rect(d, 3, 9, w - 4, 18, WOOD_DARK, OUTLINE)
+    rect(d, 5, 11, w - 6, 16, WOOD_MID)
+    d.line([(5, 10), (w - 6, 10)], fill=WOOD_LIGHT)
+    # Back legs
     rect(d, 4, 18, 6, h - 2, WOOD_DARKEST, OUTLINE)
     rect(d, w - 7, 18, w - 5, h - 2, WOOD_DARKEST, OUTLINE)
     img.save(OUT_DIR / "chair.png")

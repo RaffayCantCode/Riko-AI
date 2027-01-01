@@ -22,7 +22,7 @@ import zipfile
 from typing import Any, Dict, Optional, Tuple
 import httpx
 
-from brain.version import APP_VERSION, GITHUB_REPO
+from brain.version import APP_VERSION, GITHUB_REPO, MODEL_SHA256
 
 
 def parse_semver(tag: str) -> Tuple[int, int, int]:
@@ -43,6 +43,7 @@ class UpdateManager:
         self.release_url: str = f"https://github.com/{repo}/releases"
         self.asset_url: str = ""
         self.asset_name: str = ""
+        self.model_change = False
         self.progress_pct: int = 0
         self.error_msg: str = ""
         self.staged_dir: Optional[Path] = None
@@ -51,6 +52,7 @@ class UpdateManager:
     def snapshot(self) -> Dict[str, Any]:
         return {
             "status": self.status,
+            "model_change": self.model_change,
             "current_version": self.current_version,
             "latest_version": self.latest_version,
             "release_notes": self.release_notes,
@@ -87,6 +89,14 @@ class UpdateManager:
             return self.snapshot()
 
         tag = str(data.get("tag_name", "")).strip()
+        # A compatible model upgrade ships its new checksum and template
+        # in the new application ZIP. Never silently replace the pinned model.
+        self.model_change = any(
+            str(asset.get("name", "")).lower().endswith(".gguf")
+            and str(asset.get("digest", "")).startswith("sha256:")
+            and asset["digest"] != "sha256:" + MODEL_SHA256
+            for asset in data.get("assets", [])
+        )
         if not tag or parse_semver(tag) <= parse_semver(self.current_version):
             self.status = "idle"
             return self.snapshot()
@@ -196,17 +206,39 @@ for ($i = 0; $i -lt 40; $i++) {{
     Start-Sleep -Milliseconds 250
 }}
 Start-Sleep -Milliseconds 500
-# Only shut down services launched from the installation being updated.
-$brainPath = Join-Path '{target_str}' 'brain_server.exe'
-$ollamaPath = Join-Path '{target_str}' 'ollama\\ollama.exe'
+# Only shut down services launched from the installation being updated (supports both brain/ and legacy root layout).
+$brainPaths = @(
+    (Join-Path '{target_str}' 'brain\\server\\brain_server.exe'),
+    (Join-Path '{target_str}' 'brain\\brain_server.exe'),
+    (Join-Path '{target_str}' 'brain_server.exe'),
+    (Join-Path '{target_str}' 'brain\\ollama\\ollama.exe'),
+    (Join-Path '{target_str}' 'ollama\\ollama.exe')
+)
 Get-Process -Name 'brain_server', 'ollama' -ErrorAction SilentlyContinue |
-    Where-Object {{ $_.Path -in @($brainPath, $ollamaPath) }} |
+    Where-Object {{ $_.Path -in $brainPaths }} |
     Stop-Process -Force
 Start-Sleep -Milliseconds 400
 
-# Merge updated app files (preserves Documents/Riko AI/ and any local ollama/models/)
+# Cleanly replace versioned brain/server and brain/ollama folders so stale DLLs never linger
+if (Test-Path (Join-Path '{staged_str}' 'brain\\server')) {{
+    Remove-Item -Path (Join-Path '{target_str}' 'brain\\server') -Recurse -Force -ErrorAction SilentlyContinue
+}}
+if (Test-Path (Join-Path '{staged_str}' 'brain\\ollama')) {{
+    Remove-Item -Path (Join-Path '{target_str}' 'brain\\ollama') -Recurse -Force -ErrorAction SilentlyContinue
+}}
+
+# Merge updated app files (preserves Documents/Riko AI/ and cached models in %LOCALAPPDATA%/Riko AI/models)
 Get-ChildItem -Path '{staged_str}' | ForEach-Object {{
     Copy-Item -Path $_.FullName -Destination '{target_str}' -Recurse -Force
+}}
+
+# Clean up obsolete v1.0/v1.1 root-level runtime files once brain/ layout is installed
+if (Test-Path (Join-Path '{target_str}' 'brain\\server\\brain_server.exe')) {{
+    Remove-Item -Path (Join-Path '{target_str}' 'brain_server.exe') -Force -ErrorAction SilentlyContinue
+    Remove-Item -Path (Join-Path '{target_str}' 'Notice.txt') -Force -ErrorAction SilentlyContinue
+    if (Test-Path (Join-Path '{target_str}' 'brain\\ollama\\ollama.exe')) {{
+        Remove-Item -Path (Join-Path '{target_str}' 'ollama') -Recurse -Force -ErrorAction SilentlyContinue
+    }}
 }}
 
 Start-Process -FilePath '{riko_exe}'

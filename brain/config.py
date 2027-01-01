@@ -14,6 +14,7 @@ from brain.version import BUNDLED_MODEL
 class BrainConfig:
     ollama_url: str
     model_name: str
+    vision_model: str
     host: str
     port: int
     max_history_turns: int
@@ -48,6 +49,7 @@ def _build_config() -> BrainConfig:
     return BrainConfig(
         ollama_url=os.getenv("RIKO_OLLAMA_URL", endpoint),
         model_name=model,
+        vision_model=os.getenv("RIKO_VISION_MODEL", str(user_cfg.get("vision_model", ""))).strip(),
         host=os.getenv("RIKO_BRAIN_HOST", "127.0.0.1"),
         port=int(os.getenv("RIKO_BRAIN_PORT", "8765")),
         max_history_turns=int(user_cfg.get("max_history_turns", 12)),

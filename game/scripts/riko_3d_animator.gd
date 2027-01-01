@@ -22,6 +22,18 @@ enum AnimState {
 	STRETCH,
 	HUM,
 	WRITE,
+	HELD,
+	THROWN,
+	DIZZY,
+	CARRY_BOX,
+	SAD,
+	GRUMPY,
+	WAVE,
+	CHUCKLE,
+	NOD_LISTEN,
+	LOOK_AROUND,
+	SHY_FIDGET,
+	DAYDREAM,
 }
 
 var current_state: AnimState = AnimState.IDLE
@@ -141,8 +153,23 @@ func _update_blink(delta: float) -> void:
 	if current_state == AnimState.SLEEP:
 		_set_eye_scale(0.14)
 		return
-	if current_state == AnimState.HAPPY:
+	if current_state == AnimState.HAPPY or current_state == AnimState.CHUCKLE:
 		_set_eye_scale(0.32)
+		return
+	if current_state == AnimState.WAVE:
+		_set_eye_scale(0.45 if sin(_t * 4.0) > 0.2 else 1.0)
+		return
+	if current_state == AnimState.HELD or current_state == AnimState.THROWN:
+		_set_eye_scale(1.28)
+		return
+	if current_state == AnimState.DIZZY:
+		_set_eye_scale(0.42 + sin(_t * 9.0) * 0.16)
+		return
+	if current_state == AnimState.SAD:
+		_set_eye_scale(0.62)
+		return
+	if current_state == AnimState.GRUMPY:
+		_set_eye_scale(0.48)
 		return
 
 	if _blink_duration > 0.0:
@@ -174,8 +201,8 @@ func _apply_animation(delta: float) -> void:
 	var body_pos := Vector3(0.0, 0.46, 0.0)
 	var body_rot := Vector3.ZERO
 	var head_rot := Vector3.ZERO
-	var l_arm_rot := Vector3(0.0, 0.0, 0.18)
-	var r_arm_rot := Vector3(0.0, 0.0, -0.18)
+	var l_arm_rot := Vector3(0.0, 0.0, -0.20)
+	var r_arm_rot := Vector3(0.0, 0.0, 0.20)
 	var l_leg_rot := Vector3.ZERO
 	var r_leg_rot := Vector3.ZERO
 	var show_book := false
@@ -187,8 +214,8 @@ func _apply_animation(delta: float) -> void:
 			body_pos.y = 0.46 + breath * 0.018
 			head_rot.z = sin(_t * 1.1) * 0.05
 			head_rot.y = sin(_t * 0.7) * 0.08
-			l_arm_rot.z = 0.18 + breath * 0.03
-			r_arm_rot.z = -0.18 - breath * 0.03
+			l_arm_rot.z = -0.20 - breath * 0.03
+			r_arm_rot.z = 0.20 + breath * 0.03
 
 		AnimState.WALK:
 			var step := sin(_t * 11.5)
@@ -202,16 +229,16 @@ func _apply_animation(delta: float) -> void:
 			r_leg_rot.x = -step * 0.75
 			l_arm_rot.x = -step * 0.65
 			r_arm_rot.x = step * 0.65
-			l_arm_rot.z = 0.22
-			r_arm_rot.z = -0.22
+			l_arm_rot.z = -0.24
+			r_arm_rot.z = 0.24
 
 		AnimState.SIT:
 			var sway := sin(_t * 1.8)
 			body_pos.y = 0.34 + sway * 0.01
 			l_leg_rot.x = -1.35
 			r_leg_rot.x = -1.35
-			l_arm_rot = Vector3(-0.35, 0.0, 0.14)
-			r_arm_rot = Vector3(-0.35, 0.0, -0.14)
+			l_arm_rot = Vector3(-0.35, 0.0, -0.18)
+			r_arm_rot = Vector3(-0.35, 0.0, 0.18)
 			head_rot.z = sway * 0.04
 
 		AnimState.READ:
@@ -222,16 +249,16 @@ func _apply_animation(delta: float) -> void:
 			r_leg_rot.x = -1.30
 			head_rot.x = 0.24 + read_nod * 0.035
 			head_rot.y = sin(_t * 1.3) * 0.07
-			l_arm_rot = Vector3(-0.88, -0.28, 0.12)
-			r_arm_rot = Vector3(-0.88, 0.28, -0.12)
+			l_arm_rot = Vector3(-0.88, -0.28, -0.12)
+			r_arm_rot = Vector3(-0.88, 0.28, 0.12)
 
 		AnimState.SLEEP:
 			var slow_breath := sin(_t * 1.35)
 			root_pos = Vector3(0.0, 0.28, 0.0)
 			root_rot = Vector3(-1.48, 0.0, 0.06)
 			body_pos.y = 0.44 + slow_breath * 0.016
-			l_arm_rot = Vector3(-0.25, 0.0, 0.26)
-			r_arm_rot = Vector3(-0.25, 0.0, -0.26)
+			l_arm_rot = Vector3(-0.25, 0.0, -0.26)
+			r_arm_rot = Vector3(-0.25, 0.0, 0.26)
 			head_rot = Vector3(0.08, 0.18, 0.12)
 
 		AnimState.TALK:
@@ -240,65 +267,65 @@ func _apply_animation(delta: float) -> void:
 			body_pos.y = 0.46 + absf(chatter) * 0.025
 			head_rot.x = chatter * 0.07
 			head_rot.z = gesture * 0.08
-			l_arm_rot = Vector3(-0.45 + gesture * 0.22, 0.0, 0.25)
-			r_arm_rot = Vector3(-0.45 - gesture * 0.22, 0.0, -0.25)
+			l_arm_rot = Vector3(-0.45 + gesture * 0.20, 0.0, -0.28)
+			r_arm_rot = Vector3(-0.45 - gesture * 0.20, 0.0, 0.28)
 			mouth_scale = Vector3(1.15, 0.45 + absf(chatter) * 0.95, 1.0)
 
 		AnimState.THINK:
 			var ponder := sin(_t * 1.6)
 			body_pos.y = 0.46 + ponder * 0.012
-			head_rot = Vector3(-0.08, 0.16, 0.18 + ponder * 0.04)
-			l_arm_rot = Vector3(-0.15, 0.0, 0.18)
-			r_arm_rot = Vector3(-1.15, 0.35, -0.10)
+			head_rot = Vector3(-0.08, 0.16, 0.16 + ponder * 0.04)
+			l_arm_rot = Vector3(-0.15, 0.0, -0.22)
+			r_arm_rot = Vector3(-0.92, 0.28, 0.24)
 
 		AnimState.HAPPY:
-			var hop := absf(sin(_t * 7.5))
-			var wave := sin(_t * 7.5)
-			body_pos.y = 0.46 + hop * 0.14
-			head_rot.z = wave * 0.12
-			l_arm_rot = Vector3(-2.3, 0.0, 0.45 + wave * 0.15)
-			r_arm_rot = Vector3(-2.3, 0.0, -0.45 + wave * 0.15)
-			l_leg_rot.x = -hop * 0.35
-			r_leg_rot.x = -hop * 0.35
-			mouth_scale = Vector3(1.35, 1.15, 1.0)
+			# 1-2 cute little celebratory hops with arms flared WIDE outside his head (zero clipping!)
+			var hop_env := clampf(1.0 - maxf(0.0, _t - 0.85) * 1.8, 0.0, 1.0)
+			var hop := absf(sin(_t * 7.2)) * hop_env
+			var sway := sin(_t * 3.8)
+			body_pos.y = 0.46 + hop * 0.13 + absf(sway) * 0.02
+			body_rot.z = sway * 0.07
+			head_rot = Vector3(-0.04, sway * 0.10, sway * 0.08)
+			l_arm_rot = Vector3(0.24, 0.0, lerpf(-0.48, -1.92, hop_env) + sway * 0.14)
+			r_arm_rot = Vector3(0.24, 0.0, lerpf(0.48, 1.92, hop_env) + sway * 0.14)
+			l_leg_rot.x = -hop * 0.32
+			r_leg_rot.x = -hop * 0.32
+			mouth_scale = Vector3(1.30, 1.05, 1.0)
 
 		AnimState.CURIOUS:
 			var peek := sin(_t * 2.2)
 			body_pos.y = 0.46 + peek * 0.012
 			body_rot.x = 0.12
-			head_rot = Vector3(-0.05, 0.0, -0.28 + peek * 0.04)
-			l_arm_rot = Vector3(-0.25, 0.0, 0.28)
-			r_arm_rot = Vector3(-0.25, 0.0, -0.28)
+			head_rot = Vector3(-0.05, 0.0, -0.24 + peek * 0.04)
+			l_arm_rot = Vector3(-0.25, 0.0, -0.28)
+			r_arm_rot = Vector3(-0.25, 0.0, 0.28)
 
 		AnimState.SLEEPY:
 			var nod := sin(_t * 1.4)
 			body_pos.y = 0.44 + nod * 0.012
 			body_rot.x = 0.08
 			head_rot = Vector3(0.18 + maxf(0.0, nod) * 0.14, 0.0, sin(_t * 0.8) * 0.08)
-			l_arm_rot = Vector3(0.05, 0.0, 0.12)
-			r_arm_rot = Vector3(0.05, 0.0, -0.12)
+			l_arm_rot = Vector3(0.05, 0.0, -0.18)
+			r_arm_rot = Vector3(0.05, 0.0, 0.18)
 
 		AnimState.BROWSE_SHELF:
-			# Reaches right hand out and scrolls/scans across the book spines!
 			var scan := sin(_t * 1.65)
 			var shelf_bob := sin(_t * 3.3) * 0.012
 			body_pos.y = 0.46 + shelf_bob
 			body_rot.x = 0.08
 			head_rot = Vector3(-0.14, scan * 0.28, scan * 0.06)
-			l_arm_rot = Vector3(-0.20, 0.0, 0.22)
-			r_arm_rot = Vector3(-1.35 + sin(_t * 3.3) * 0.08, -0.15 + scan * 0.48, -0.12)
+			l_arm_rot = Vector3(-0.20, 0.0, -0.24)
+			r_arm_rot = Vector3(-1.18 + sin(_t * 3.3) * 0.08, -0.15 + scan * 0.42, 0.34)
 
 		AnimState.PICK_BOOK:
-			# Reaches up to pull a book off the shelf, then holds it
 			var pull := clampf(_t * 1.2, 0.0, 1.0)
 			show_book = pull > 0.45
 			body_pos.y = 0.46 + sin(pull * PI) * 0.04
-			head_rot = Vector3(lerpf(-0.22, 0.12, pull), 0.0, 0.0)
-			l_arm_rot = Vector3(lerpf(-1.65, -0.85, pull), -0.22, 0.16)
-			r_arm_rot = Vector3(lerpf(-1.65, -0.85, pull), 0.22, -0.16)
+			head_rot = Vector3(lerpf(-0.18, 0.12, pull), 0.0, 0.0)
+			l_arm_rot = Vector3(lerpf(-1.25, -0.85, pull), -0.22, -0.28)
+			r_arm_rot = Vector3(lerpf(-1.25, -0.85, pull), 0.22, 0.28)
 
 		AnimState.CARRY_WALK:
-			# Walking across the room while cradling a book
 			show_book = true
 			var step := sin(_t * 10.5)
 			var bounce := absf(sin(_t * 10.5))
@@ -308,39 +335,163 @@ func _apply_animation(delta: float) -> void:
 			head_rot.x = 0.06
 			l_leg_rot.x = step * 0.70
 			r_leg_rot.x = -step * 0.70
-			l_arm_rot = Vector3(-0.85, -0.26, 0.14)
-			r_arm_rot = Vector3(-0.85, 0.26, -0.14)
+			l_arm_rot = Vector3(-0.85, -0.26, -0.14)
+			r_arm_rot = Vector3(-0.85, 0.26, 0.14)
 
 		AnimState.STRETCH:
-			# Big cozy arms-up stretch in the room
+			# Wide cozy V-stretch outward (hands stay cleanly outside his big chibi head!)
 			var arch := sin(clampf(_t * 0.9, 0.0, PI))
-			body_pos.y = 0.46 + arch * 0.06
-			body_rot.x = -arch * 0.14
-			head_rot = Vector3(-arch * 0.22, 0.0, sin(_t * 1.5) * 0.06)
-			l_arm_rot = Vector3(-2.65 * arch, 0.0, 0.35 + arch * 0.25)
-			r_arm_rot = Vector3(-2.65 * arch, 0.0, -0.35 - arch * 0.25)
+			body_pos.y = 0.46 + arch * 0.05
+			body_rot.x = -arch * 0.12
+			head_rot = Vector3(-arch * 0.18, 0.0, sin(_t * 1.5) * 0.05)
+			l_arm_rot = Vector3(0.18 * arch, 0.0, -0.24 - arch * 1.88)
+			r_arm_rot = Vector3(0.18 * arch, 0.0, 0.24 + arch * 1.88)
 			mouth_scale = Vector3(1.1, 0.45 + arch * 0.75, 1.0)
 
 		AnimState.HUM:
-			# Little rhythmic side-to-side sway & head bob
 			var beat := sin(_t * 4.4)
 			var hop := absf(sin(_t * 4.4))
 			body_pos.y = 0.46 + hop * 0.045
 			body_rot.z = beat * 0.11
 			head_rot = Vector3(hop * 0.08, beat * 0.14, -beat * 0.08)
-			l_arm_rot = Vector3(-0.35 + beat * 0.22, 0.0, 0.32 + beat * 0.12)
-			r_arm_rot = Vector3(-0.35 - beat * 0.22, 0.0, -0.32 + beat * 0.12)
+			l_arm_rot = Vector3(-0.35 + beat * 0.22, 0.0, -0.34 - beat * 0.12)
+			r_arm_rot = Vector3(-0.35 - beat * 0.22, 0.0, 0.34 - beat * 0.12)
 
 		AnimState.WRITE:
-			# Sitting at the desk, leaning in and scribbling/doodling
 			var scribble := sin(_t * 11.0)
 			body_pos.y = 0.34 + sin(_t * 2.0) * 0.008
 			body_rot.x = 0.14
 			l_leg_rot.x = -1.35
 			r_leg_rot.x = -1.35
 			head_rot = Vector3(0.26, sin(_t * 1.4) * 0.08, 0.06)
-			l_arm_rot = Vector3(-0.75, -0.15, 0.15)
-			r_arm_rot = Vector3(-0.92 + scribble * 0.08, 0.18 + scribble * 0.12, -0.12)
+			l_arm_rot = Vector3(-0.75, -0.15, -0.18)
+			r_arm_rot = Vector3(-0.92 + scribble * 0.08, 0.18 + scribble * 0.12, 0.18)
+
+		AnimState.HELD:
+			# Surprised & dangling in mid-air with kicking legs and arms flailing WIDE outside his head!
+			var kick := sin(_t * 20.0)
+			var flail := sin(_t * 16.0)
+			body_pos.y = 0.48 + sin(_t * 8.0) * 0.025
+			body_rot = Vector3(0.10, 0.0, flail * 0.14)
+			head_rot = Vector3(-0.12, flail * 0.16, -flail * 0.10)
+			l_arm_rot = Vector3(0.22, 0.0, -1.75 + flail * 0.35)
+			r_arm_rot = Vector3(0.22, 0.0, 1.75 + flail * 0.35)
+			l_leg_rot = Vector3(kick * 0.95, 0.0, -0.14)
+			r_leg_rot = Vector3(-kick * 0.95, 0.0, 0.14)
+			mouth_scale = Vector3(1.15, 1.35, 1.0)
+
+		AnimState.THROWN:
+			var panic := sin(_t * 24.0)
+			root_pos = Vector3(0.0, 0.22, 0.0)
+			root_rot = Vector3(sin(_t * 9.0) * 0.35, 0.0, _t * 11.5)
+			body_pos.y = 0.46
+			l_arm_rot = Vector3(0.20, 0.0, -1.90 + panic * 0.25)
+			r_arm_rot = Vector3(0.20, 0.0, 1.90 - panic * 0.25)
+			l_leg_rot = Vector3(panic * 0.85, 0.0, -0.22)
+			r_leg_rot = Vector3(-panic * 0.85, 0.0, 0.22)
+			mouth_scale = Vector3(1.25, 1.45, 1.0)
+
+		AnimState.DIZZY:
+			var wobble := sin(_t * 5.2)
+			var wobble_z := cos(_t * 5.2)
+			body_pos.y = 0.35 + absf(wobble) * 0.015
+			body_rot = Vector3(0.08 + wobble_z * 0.08, 0.0, wobble * 0.16)
+			head_rot = Vector3(0.14 + wobble_z * 0.14, wobble * 0.25, wobble * 0.26)
+			l_leg_rot.x = -1.20
+			r_leg_rot.x = -1.20
+			l_arm_rot = Vector3(-0.35, 0.0, -0.52 + wobble * 0.15)
+			r_arm_rot = Vector3(-0.35, 0.0, 0.52 + wobble * 0.15)
+			mouth_scale = Vector3(0.85, 0.75 + absf(wobble) * 0.35, 1.0)
+
+		AnimState.CARRY_BOX:
+			var step := sin(_t * 10.0)
+			var bounce := absf(sin(_t * 10.0))
+			body_pos.y = 0.46 + bounce * 0.055
+			body_rot.x = 0.06
+			body_rot.z = step * 0.05
+			head_rot = Vector3(-0.04, sin(_t * 3.0) * 0.08, 0.0)
+			l_leg_rot.x = step * 0.68
+			r_leg_rot.x = -step * 0.68
+			l_arm_rot = Vector3(-1.05, -0.24, -0.20)
+			r_arm_rot = Vector3(-1.05, 0.24, 0.20)
+
+		AnimState.SAD:
+			var sigh := sin(_t * 1.4)
+			body_pos.y = 0.43 + sigh * 0.012
+			body_rot.x = 0.12
+			head_rot = Vector3(0.24 + sigh * 0.03, 0.0, 0.08)
+			l_arm_rot = Vector3(0.08, 0.0, -0.16)
+			r_arm_rot = Vector3(0.08, 0.0, 0.16)
+			mouth_scale = Vector3(0.75, 0.32, 1.0)
+
+		AnimState.GRUMPY:
+			# Mildly sulky / huffy with hands on hips / outward stance & turned head
+			var huff := sin(_t * 3.0)
+			body_pos.y = 0.46 + absf(huff) * 0.012
+			body_rot = Vector3(-0.04, 0.12, huff * 0.03)
+			head_rot = Vector3(0.08, -0.22, -0.08)
+			l_arm_rot = Vector3(-0.42, 0.0, -0.46)
+			r_arm_rot = Vector3(-0.42, 0.0, 0.46)
+			mouth_scale = Vector3(0.92, 0.30, 1.0)
+
+		AnimState.WAVE:
+			# Clean outward one-handed wave beside his cheek (hand at x=+0.45, NEVER clips into his head!)
+			var wag := sin(_t * 8.5)
+			body_pos.y = 0.46 + absf(sin(_t * 3.0)) * 0.02
+			body_rot.z = -0.05
+			head_rot = Vector3(-0.04, 0.08, -0.10 + wag * 0.03)
+			l_arm_rot = Vector3(-0.12, 0.0, -0.24)
+			r_arm_rot = Vector3(0.32, 0.0, 1.98 + wag * 0.28)
+			mouth_scale = Vector3(1.25, 0.95, 1.0)
+
+		AnimState.CHUCKLE:
+			# Adorable giggling / laughing with soft shoulder bounces (arms comfortably low at tummy)
+			var giggle := sin(_t * 14.0)
+			var bob := absf(sin(_t * 7.0))
+			body_pos.y = 0.46 + bob * 0.038
+			body_rot = Vector3(-0.05, 0.0, giggle * 0.05)
+			head_rot = Vector3(-0.12 + bob * 0.08, 0.0, giggle * 0.07)
+			l_arm_rot = Vector3(-0.62 + bob * 0.14, -0.18, -0.24)
+			r_arm_rot = Vector3(-0.62 + bob * 0.14, 0.18, 0.24)
+			mouth_scale = Vector3(1.30, 0.70 + bob * 0.65, 1.0)
+
+		AnimState.NOD_LISTEN:
+			var nod := sin(_t * 4.8)
+			var gest := sin(_t * 2.7)
+			body_pos.y = 0.46 + absf(nod) * 0.018
+			body_rot.x = 0.06
+			head_rot = Vector3(0.08 + nod * 0.12, gest * 0.10, gest * 0.05)
+			l_arm_rot = Vector3(-0.48 + gest * 0.22, 0.0, -0.28)
+			r_arm_rot = Vector3(-0.48 - gest * 0.22, 0.0, 0.28)
+			mouth_scale = Vector3(1.12, 0.48 + absf(sin(_t * 8.5)) * 0.65, 1.0)
+
+		AnimState.LOOK_AROUND:
+			var sweep := sin(_t * 1.45)
+			body_pos.y = 0.46 + sin(_t * 2.9) * 0.014
+			body_rot = Vector3(0.10, sweep * 0.18, sweep * 0.05)
+			head_rot = Vector3(-0.06, sweep * 0.46, -sweep * 0.10)
+			l_arm_rot = Vector3(-0.20, 0.0, -0.28)
+			r_arm_rot = Vector3(-0.20, 0.0, 0.28)
+
+		AnimState.SHY_FIDGET:
+			# Cute bashful toe-tap & shy sway (hands cleanly down by waist/tummy)
+			var sway := sin(_t * 2.8)
+			var tap := maxf(0.0, sin(_t * 6.5))
+			body_pos.y = 0.45 + absf(sway) * 0.012
+			body_rot = Vector3(0.05, sway * 0.14, sway * 0.06)
+			head_rot = Vector3(0.14, -sway * 0.12, 0.16)
+			l_arm_rot = Vector3(-0.45, -0.25, -0.18)
+			r_arm_rot = Vector3(-0.45, 0.25, 0.18)
+			r_leg_rot.x = -tap * 0.26
+			mouth_scale = Vector3(0.82, 0.42, 1.0)
+
+		AnimState.DAYDREAM:
+			var drift := sin(_t * 1.2)
+			body_pos.y = 0.46 + sin(_t * 2.0) * 0.018
+			body_rot = Vector3(-0.06, drift * 0.10, drift * 0.07)
+			head_rot = Vector3(-0.24 + sin(_t * 0.9) * 0.05, drift * 0.22, drift * 0.12)
+			l_arm_rot = Vector3(-0.14, 0.0, -0.32 - drift * 0.08)
+			r_arm_rot = Vector3(-0.14, 0.0, 0.32 + drift * 0.08)
 
 	var k := clampf(delta * 12.0, 0.0, 1.0)
 	rig_root.position = rig_root.position.lerp(root_pos, k)

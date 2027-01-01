@@ -57,8 +57,10 @@ $TemplateVer = "$($Parts[0]).$($Parts[1]).$($Parts[2])"
 $ReleaseTag = "$($Parts[0]).$($Parts[1])-$($Parts[2])"
 Write-Host "Using Godot $TemplateVer ($GodotExe)"
 
-# 1. Build standalone brain_server.exe with PyInstaller
-Write-Host "`n[1/3] Compiling brain_server.exe..."
+# 1. Build instant-boot standalone brain/server/brain_server.exe (--onedir avoids 14s onefile unpack!)
+Write-Host "`n[1/3] Compiling brain/server/brain_server.exe..."
+$BrainDir = Join-Path $OutDir "brain"
+New-Item -ItemType Directory -Force -Path $BrainDir | Out-Null
 $PyInstaller = Join-Path $RepoRoot ".venv\Scripts\pyinstaller.exe"
 if (-not (Test-Path $PyInstaller)) {
     & (Join-Path $RepoRoot ".venv\Scripts\python.exe") -m pip install --quiet pyinstaller
@@ -67,23 +69,35 @@ $BuildWork = Join-Path $RepoRoot "build\pyinstaller"
 & $PyInstaller `
     --noconfirm `
     --clean `
-    --onefile `
+    --onedir `
     --noconsole `
     --name brain_server `
-    --distpath $OutDir `
+    --distpath $BrainDir `
     --workpath $BuildWork `
     --specpath $BuildWork `
     --paths $RepoRoot `
+    --exclude-module numpy `
+    --exclude-module scipy `
+    --exclude-module matplotlib `
+    --exclude-module tkinter `
     --hidden-import uvicorn.logging `
     --hidden-import uvicorn.loops.auto `
     --hidden-import uvicorn.protocols.http.auto `
     --hidden-import uvicorn.protocols.http.h11_impl `
     --hidden-import uvicorn.lifespan.on `
     --hidden-import brain.server `
+    --hidden-import brain.launcher `
+    --hidden-import brain.download_config `
+    --hidden-import brain.model_verify `
+    --hidden-import brain.doc_extractor `
+    --hidden-import brain.vision_pipeline `
+    --hidden-import brain.book_watcher `
+    --hidden-import brain.mood_engine `
     --hidden-import brain.updater `
     --hidden-import brain.version `
     (Join-Path $RepoRoot "brain\run_silent.py")
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed." }
+Move-Item -Path (Join-Path $BrainDir "brain_server") -Destination (Join-Path $BrainDir "server") -Force
 
 # 2. Ensure Windows export template exists for Godot
 $TplDir = Join-Path $env:APPDATA "Godot\export_templates\$TemplateVer"
@@ -124,7 +138,7 @@ if ($LASTEXITCODE -ne 0 -or -not (Test-Path $RikoExe)) {
 }
 
 
-$Runtime = Join-Path $OutDir "ollama"
+$Runtime = Join-Path $BrainDir "ollama"
 $Models = Join-Path $Runtime "models"
 New-Item -ItemType Directory -Force -Path "$Models\blobs", (Split-Path "$Models\$Manifest"), "$Runtime\lib\ollama" | Out-Null
 Copy-Item "$OllamaSrc\ollama.exe" $Runtime
@@ -159,7 +173,7 @@ if ($LASTEXITCODE) { throw "Missing Ollama license" }
 @"
 Built with Llama
 Llama 3.2 is licensed under the Llama 3.2 Community License, Copyright $([char]169) Meta Platforms, Inc. All Rights Reserved.
-"@ | Set-Content "$OutDir\Notice.txt" -Encoding UTF8
+"@ | Set-Content "$BrainDir\Notice.txt" -Encoding UTF8
 
 New-Item -ItemType Directory -Force -Path $Destination | Out-Null
 & "$RepoRoot\.venv\Scripts\python.exe" "$PSScriptRoot\pack_windows.py" "$OutDir" "$Archive"

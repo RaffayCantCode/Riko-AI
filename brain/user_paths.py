@@ -38,6 +38,7 @@ USER_CONFIG_PATH = USER_ROOT / "config.json"
 DEFAULT_USER_CONFIG: Dict[str, Any] = {
     "companion_name": "Riko",
     "model": "bundled",
+    "vision_model": "",
     "ollama_url": "http://127.0.0.1:11434",
     "personality_note": "",
     "max_history_turns": 12,
@@ -53,9 +54,9 @@ def ensure_user_dirs() -> None:
     books_readme = USER_BOOKS_DIR / "README.txt"
     if not books_readme.exists():
         books_readme.write_text(
-            "Drop any .pdf, .txt, or .md files here!\n\n"
-            "- They will appear on your companion's wooden bookshelf as unread books.\n"
-            "- Your companion reads through them naturally over time.\n"
+            "Drop any .pdf, .docx, .doc, .md, .txt, .cbz files or manga image folders here!\n\n"
+            "- Riko automatically detects new books in real time and receives them at the door.\n"
+            "- They appear on his wooden bookshelf (which expands as your library grows!).\n"
             "- Prefix a filename with 'private_' to keep it hidden during Recording/Safe Mode (F2/F4).\n",
             encoding="utf-8",
         )
